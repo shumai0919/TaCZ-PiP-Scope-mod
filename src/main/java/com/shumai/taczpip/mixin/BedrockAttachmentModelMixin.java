@@ -7,7 +7,6 @@ import com.shumai.taczpip.client.LensStencilRules;
 import com.shumai.taczpip.client.ReticleBackgroundFilter;
 import com.shumai.taczpip.client.ActiveLensRules;
 import com.shumai.taczpip.client.OpticsPolicy;
-import com.shumai.taczpip.client.RenderMetrics;
 import org.spongepowered.asm.mixin.Unique;
 import com.shumai.taczpip.PrototypeConfig;
 import com.tacz.guns.client.model.BedrockAttachmentModel;
@@ -124,13 +123,11 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
             ScopeLensComposite.setAimingProgress(progress);
             ScopeLensComposite.setLensBounds(bounds);
             ScopeLensComposite.draw(indices);
-            if (PrototypeConfig.DEBUG_LENS_MASK.get()) { ci.cancel(); return; }
             PoseStack saved = new PoseStack();
             saved.last().pose().set(pose.last().pose());
             saved.last().normal().set(pose.last().normal());
             var reticleTexture = OpticsPolicy.scopeTexture(this);
             ScopeLensComposite.setReticle(() -> {
-                long metricStart = RenderMetrics.begin();
                 boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
                 boolean writeDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
                 int func = GL11.glGetInteger(GL11.GL_STENCIL_FUNC);
@@ -149,8 +146,9 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
                         Runnable draw = () -> renderTempPart(saved, context, ReticleRenderType.overlay(type,filtered), light, overlay, path);
                         if (optical && !path.isEmpty()) {
                             var division=path.get(path.size()-1);
-                            ReticleBackgroundFilter.render(division, () ->
-                                    com.shumai.taczpip.client.ReticleTexture.render(reticleTexture,division,draw));
+                            ScopeLensComposite.drawAlignedReticle(i, () ->
+                                    ReticleBackgroundFilter.render(division, () ->
+                                            com.shumai.taczpip.client.ReticleTexture.render(reticleTexture,division,draw)));
                         } else {
                             draw.run();
                         }
@@ -159,10 +157,8 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
                     RenderSystem.stencilFunc(func, ref, mask);
                     RenderSystem.depthMask(writeDepth);
                     if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-                    RenderMetrics.end(RenderMetrics.RETICLE, metricStart);
                 }
             });
-            if (!PrototypeConfig.DEFER_RETICLE.get()) ScopeLensComposite.redrawReticle();
             ci.cancel();
         }
     }

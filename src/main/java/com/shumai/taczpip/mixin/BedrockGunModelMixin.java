@@ -5,7 +5,6 @@ import com.shumai.taczpip.PrototypeConfig;
 import com.shumai.taczpip.client.OpticsPolicy;
 import com.shumai.taczpip.client.ScopeFramebufferPrototype;
 import com.shumai.taczpip.client.ScopeLensComposite;
-import com.shumai.taczpip.client.RenderMetrics;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
 import com.tacz.guns.client.resource.pojo.model.BedrockModelPOJO;
@@ -23,6 +22,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = BedrockGunModel.class, remap = false)
 public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
     protected BedrockGunModelMixin(BedrockModelPOJO pojo, BedrockVersion version) { super(pojo, version); }
+
+    @Inject(method = "render", at = @At("HEAD"))
+    private void taczpip$aim(PoseStack pose, ItemStack gun, ItemDisplayContext context,
+                             RenderType type, int light, int overlay, CallbackInfo ci) {
+        if (!context.firstPerson() || !ScopeFramebufferPrototype.hasLensFrame()) return;
+        var path = ((BedrockGunModel)(Object)this).getMuzzleFlashPosPath();
+        ScopeLensComposite.setMuzzle(pose, path);
+    }
 
     // The original body pass keeps TaCZ's outside-lens stencil test. Add a
     // second body-only pass, after it but before TaCZ clears the lens stencil.
@@ -55,7 +62,7 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
             return;
         }
         if (context.firstPerson()) ScopeLensComposite.restoreHybridGlass();
-        if (context.firstPerson() && !PrototypeConfig.DEBUG_LENS_MASK.get() && PrototypeConfig.SHOW_GUN.get() && PrototypeConfig.LENS.get()
+        if (context.firstPerson() && PrototypeConfig.SHOW_GUN.get() && PrototypeConfig.LENS.get()
                 && OpticsPolicy.isSupportedScopeActive() && ScopeFramebufferPrototype.hasLensFrame()
                 && ScopeLensComposite.hasComposite() && OpticsPolicy.isOpticalViewSelected()) {
             var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
@@ -63,28 +70,24 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
             int func = GL11.glGetInteger(GL11.GL_STENCIL_FUNC);
             int ref = GL11.glGetInteger(GL11.GL_STENCIL_REF);
             int mask = GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK);
-            long metricStart = RenderMetrics.begin();
             try {
                 float zoom = ScopeFramebufferPrototype.lensMagnification();
-                RenderSystem.setProjectionMatrix(new Matrix4f().scaling(zoom, zoom, 1).mul(projection), sorting);
+                RenderSystem.setProjectionMatrix(ScopeLensComposite.gunProjection(projection, zoom), sorting);
                 RenderSystem.stencilFunc(GL11.GL_LESS, 127, 0xff);
                 // The attachment was drawn with the unzoomed hand projection.
                 // Its depth cannot occlude a body rendered with a different projection.
                 com.shumai.taczpip.client.ScopeGunResolution.render(zoom,
                         () -> com.shumai.taczpip.client.VertexReuseContext.inner(
-                                () -> com.shumai.taczpip.client.GunDrawProfile.draw(
-                                        () -> super.render(pose, context, type, light, overlay))));
+                                () -> super.render(pose, context, type, light, overlay)));
             } finally {
                 RenderSystem.setProjectionMatrix(projection, sorting);
                 RenderSystem.stencilFunc(func, ref, mask);
-                RenderMetrics.end(RenderMetrics.BODY, metricStart);
             }
-            if (!PrototypeConfig.DEFER_RETICLE.get()) ScopeLensComposite.redrawReticle();
         }
         // Also run when the inner body is disabled, on the auxiliary sight, or
         // before a PiP frame exists. Stencil is still intact at this injection.
-        if (PrototypeConfig.DEFER_RETICLE.get() && context.firstPerson()
-                && !PrototypeConfig.DEBUG_LENS_MASK.get() && ScopeLensComposite.hasComposite())
+        if (context.firstPerson()
+                && ScopeLensComposite.hasComposite())
             ScopeLensComposite.redrawReticle();
         if (context.firstPerson()) ScopeLensComposite.softenMaskEdge();
     }

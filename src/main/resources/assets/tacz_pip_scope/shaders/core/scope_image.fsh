@@ -1,11 +1,18 @@
 #version 150
 uniform sampler2D Sampler0;
+uniform vec2 WorldScale;
+
+vec4 sampleWorld(vec2 uv) {
+    vec2 coord = (uv - 0.5) * WorldScale + 0.5;
+    if (any(lessThan(coord, vec2(0.0))) || any(greaterThan(coord, vec2(1.0)))) return vec4(0.0);
+    vec2 border = 0.5 / vec2(textureSize(Sampler0, 0));
+    return texture(Sampler0, clamp(coord, border, 1.0 - border));
+}
 uniform sampler2D Sampler1;
 uniform float EdgeRefraction;
 uniform float Ghost;
 uniform float SurfaceTexture;
 uniform float IdleGlass;
-uniform float MaskDebug;
 uniform float LensReady;
 uniform float PupilLimited;
 uniform float PupilRadius;
@@ -101,9 +108,7 @@ void main() {
     }
     // Sky/fog can have zero alpha in a perfectly valid world render.
     // Never discard it or blend the unzoomed main view through it.
-    if (MaskDebug > 0.5) {
-        fragColor = vec4(0.0, 1.0, 1.0, 1.0);
-    } else if (LensReady < 0.5) {
+    if (LensReady < 0.5) {
         // No world texture yet (hip-fire / ADS entry): cover the whole optical
         // ocular, without a circle cutout or sampling a stale frame.
         vec3 glass=vec3(0.0);
@@ -119,7 +124,7 @@ void main() {
         if (OpticsEnabled < 0.5 || (Distortion == 0.0 && Chromatic == 0.0 &&
                 Vignette == 0.0 && Coating == 0.0 && Haze == 0.0 && Reflection == 0.0 && PeripheralBlur == 0.0 &&
                 Dirt == 0.0 && Scratches == 0.0 && EdgeRefraction == 0.0 && Ghost == 0.0)) {
-            fragColor = vec4(texture(Sampler0, texCoord0).rgb, 1.0);
+            fragColor = vec4(sampleWorld(texCoord0).rgb, 1.0);
             return;
         }
         // Bounds normalize the real projected ocular, not the full-screen aspect ratio.
@@ -160,26 +165,26 @@ void main() {
             // All channels move inward into the unmasked world texture. No outward reads
             // across the lens edge, no extra zoom/overscan render, no stretched border clamp.
             // Preserve the old cap in the old range; allow stronger explicitly selected effects.
-            float texelRadius = length(delta * vec2(textureSize(Sampler0, 0)));
+            float texelRadius = length(delta * WorldScale * vec2(textureSize(Sampler0, 0)));
             float texelCap = 1.25 * max(1.0, Chromatic / 0.006);
             float ca = min(Chromatic, texelCap / max(texelRadius, 1.0)) * peripheral * aimGuard;
-            color.r = texture(Sampler0, LensCenter + delta * (1.0 - warp - ca)).r;
-            color.g = texture(Sampler0, uv).g;
-            color.b = texture(Sampler0, LensCenter + delta * (1.0 - warp - ca * 0.5)).b;
+            color.r = sampleWorld(LensCenter + delta * (1.0 - warp - ca)).r;
+            color.g = sampleWorld(uv).g;
+            color.b = sampleWorld(LensCenter + delta * (1.0 - warp - ca * 0.5)).b;
         } else {
-            color = texture(Sampler0, uv).rgb;
+            color = sampleWorld(uv).rgb;
         }
         // Four taps only where peripheral softening is active. Lens-relative radius
         // remains stable when PiP resolution changes; the reticle is drawn separately.
         float softness = smoothstep(0.45, 1.0, radius) * aimGuard * PeripheralBlur;
         if (softness > 0.0001) {
-            vec2 inset = 0.5 / vec2(textureSize(Sampler0, 0));
+            vec2 inset = 0.5 / (WorldScale * vec2(textureSize(Sampler0, 0)));
             vec2 spread = LensRadius * (0.025 * softness);
             vec3 blurred = (
-                texture(Sampler0, clamp(uv + vec2(spread.x, 0.0), inset, 1.0-inset)).rgb +
-                texture(Sampler0, clamp(uv - vec2(spread.x, 0.0), inset, 1.0-inset)).rgb +
-                texture(Sampler0, clamp(uv + vec2(0.0, spread.y), inset, 1.0-inset)).rgb +
-                texture(Sampler0, clamp(uv - vec2(0.0, spread.y), inset, 1.0-inset)).rgb) * 0.25;
+                sampleWorld(clamp(uv + vec2(spread.x, 0.0), inset, 1.0-inset)).rgb +
+                sampleWorld(clamp(uv - vec2(spread.x, 0.0), inset, 1.0-inset)).rgb +
+                sampleWorld(clamp(uv + vec2(0.0, spread.y), inset, 1.0-inset)).rgb +
+                sampleWorld(clamp(uv - vec2(0.0, spread.y), inset, 1.0-inset)).rgb) * 0.25;
             color = mix(color, blurred, min(0.8, softness * 2.0));
         }
         // Soft internal falloff, not an additional black ring or a new circular mask.
@@ -189,10 +194,10 @@ void main() {
             // Artistic transmission/reflection approximation, NOT a reflected scene.
             // Sample the existing PiP image only; no readback or extra world pass.
             // Fixed lens-relative taps keep the broad veil independent of pixel resolution.
-            vec2 inset = 0.5 / vec2(textureSize(Sampler0, 0));
-            vec3 lightA=texture(Sampler0, clamp(LensCenter + LensRadius * vec2(-0.55, 0.55), inset, 1.0-inset)).rgb;
-            vec3 lightB=texture(Sampler0, clamp(LensCenter + LensRadius * vec2(0.0, 0.7), inset, 1.0-inset)).rgb;
-            vec3 lightC=texture(Sampler0, clamp(LensCenter + LensRadius * vec2(0.55, 0.55), inset, 1.0-inset)).rgb;
+            vec2 inset = 0.5 / (WorldScale * vec2(textureSize(Sampler0, 0)));
+            vec3 lightA=sampleWorld(clamp(LensCenter + LensRadius * vec2(-0.55, 0.55), inset, 1.0-inset)).rgb;
+            vec3 lightB=sampleWorld(clamp(LensCenter + LensRadius * vec2(0.0, 0.7), inset, 1.0-inset)).rgb;
+            vec3 lightC=sampleWorld(clamp(LensCenter + LensRadius * vec2(0.55, 0.55), inset, 1.0-inset)).rgb;
             vec3 light=(lightA+lightB+lightC)/3.0;
             float brightness = smoothstep(0.12, 0.8, dot(light, vec3(0.2126, 0.7152, 0.0722)));
             vec2 p = delta / LensRadius;

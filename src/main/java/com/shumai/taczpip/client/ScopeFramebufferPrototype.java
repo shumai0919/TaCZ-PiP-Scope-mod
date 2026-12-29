@@ -3,7 +3,7 @@ package com.shumai.taczpip.client;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
 import com.shumai.taczpip.PrototypeConfig;
 import com.shumai.taczpip.TaczPipScope;
@@ -17,7 +17,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -25,7 +24,6 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import java.util.Locale;
 
 /** Experimental vanilla second pass. Lens compositing belongs to Phase 6. */
 @Mod.EventBusSubscriber(modid = TaczPipScope.MOD_ID, value = Dist.CLIENT)
@@ -35,12 +33,58 @@ public final class ScopeFramebufferPrototype {
     private static final PoseStack SAVED_WORLD_VIEW = new PoseStack();
     private static boolean rendering, ready, failed, warned;
     private static float magnification;
+    private static final Matrix4f lensProjection = new Matrix4f();
+    static Matrix4f lensProjection() { return lensProjection; }
     private static final ZoomTransition ZOOM_TRANSITION = new ZoomTransition();
     private static String zoomContext;
     private static boolean cached;
     private static long lastWorldTime;
     private static String cacheSettings;
     private static Object cacheLevel;
+    private static PipPerformanceRules.Region region = PipPerformanceRules.region(1, 1, false);
+    private static PipPerformanceRules.Region cropTarget;
+    private static final java.util.Set<String> expandedOptics = new java.util.HashSet<>();
+    private static int distanceLimit;
+
+    static PipPerformanceRules.Region region() { return region; }
+    public static int distanceLimit() { return rendering ? distanceLimit : 0; }
+
+    // Lens geometry arrives after the world pass. Remember the wider projection
+    // across weapon swaps, but never change the allocated size for an optic.
+    static void checkCoverage(LensBounds[] bounds, EyeBoxState[] eyes) {
+        if (!ready || zoomContext == null || (region.scaleX() == 1 && region.scaleY() == 1)) return;
+        var window = Minecraft.getInstance().getWindow();
+        for (int i = 0; i < bounds.length; i++) {
+            LensBounds b = bounds[i];
+            EyeBoxState eye = i < eyes.length ? eyes[i] : null;
+            if (eye != null && eye.limited() && eye.radius() <= 0) continue;
+            if (b != null && b.valid() && eye != null && eye.limited()) {
+                // During ADS entry the off-axis glass can be much larger than
+                // its open pupil. Only their intersection samples the world.
+                float dx = eye.shiftX() / window.getWidth();
+                float dy = eye.shiftY() / window.getHeight();
+                float rx = eye.radius() / window.getWidth();
+                float ry = eye.radius() / window.getHeight();
+                if (b.outline().length >= 6) {
+                    var center = b.eye();
+                    float cx = center == null ? b.x() : center.centerX();
+                    float cy = center == null ? b.y() : center.centerY();
+                    dx += (b.x() - cx) * eye.visibility();
+                    dy += (b.y() - cy) * eye.visibility();
+                    rx = (b.rx() + 3f / window.getWidth()) * eye.visibility();
+                    ry = (b.ry() + 3f / window.getHeight()) * eye.visibility();
+                } else {
+                    dx = dy = 0;
+                }
+                if (region.coversIntersection(b.x(), b.y(), b.rx(), b.ry(), .5f + dx, .5f + dy, rx, ry)) continue;
+            }
+            if (b == null || !b.valid() || !region.covers(b.x(), b.y(), b.rx(), b.ry())) {
+                expandedOptics.add(zoomContext);
+                cached = false;
+                break;
+            }
+        }
+    }
 
     public static void invalidateFrame() { cached = false; ready = false; }
     public static int renderWidth() { return rendering && target != null ? target.width : 0; }
@@ -144,10 +188,23 @@ public final class ScopeFramebufferPrototype {
         double smoothZoom = ZOOM_TRANSITION.update(zoom, System.nanoTime(), PrototypeConfig.ZOOM_TRANSITION_SECONDS.get());
 
         RenderTarget main = mc.getMainRenderTarget();
-        int width = PipPerformanceRules.dimension(main.width, PrototypeConfig.PIP_RESOLUTION.get());
-        int height = PipPerformanceRules.dimension(main.height, PrototypeConfig.PIP_RESOLUTION.get());
+        int fullWidth = PipPerformanceRules.dimension(main.width, PrototypeConfig.PIP_RESOLUTION.get());
+        int fullHeight = PipPerformanceRules.dimension(main.height, PrototypeConfig.PIP_RESOLUTION.get());
         boolean shaderPass = OculusCompat.shadersActive();
+        boolean crop = PrototypeConfig.PIP_CROP.get() && !force;
+        var base = PipPerformanceRules.region(fullWidth, fullHeight, crop);
+        if (!base.equals(cropTarget) || cacheLevel != mc.level) {
+            cropTarget = base;
+            expandedOptics.clear();
+        }
+        var nextRegion = expandedOptics.contains(context) ? base.expanded() : base;
+        if (!region.equals(nextRegion)) cached = false;
+        region = nextRegion;
+        int width = region.width(), height = region.height();
+        distanceLimit = PipPerformanceRules.distanceLimit(PrototypeConfig.PIP_DISTANCE.get(),
+                mc.options.getEffectiveRenderDistance(), DhScopeContext.loaded());
         String settings = main.width + ":" + main.height + ":" + width + ":" + height + ":" + shaderPass
+                + ":" + fullWidth + ":" + fullHeight + ":" + distanceLimit + ":" + PrototypeConfig.PIP_SHADOWS.get()
                 + ":" + PrototypeConfig.PIP_MAX_FPS.get() + ":" + PrototypeConfig.PIP_ENTITIES.get()
                 + ":" + PrototypeConfig.PIP_BLOCK_ENTITIES.get() + ":" + PrototypeConfig.PIP_PARTICLES.get();
         if (!settings.equals(cacheSettings) || cacheLevel != mc.level) cached = false;
@@ -161,6 +218,7 @@ public final class ScopeFramebufferPrototype {
         }
         cached = false;
         magnification = (float) (1 + (smoothZoom - 1) * Math.min(1, progress));
+        lensProjection.set(worldProjection);
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         Matrix3f inverseView = new Matrix3f(RenderSystem.getInverseViewRotationMatrix());
@@ -173,14 +231,20 @@ public final class ScopeFramebufferPrototype {
         double depthClearValue = org.lwjgl.opengl.GL11.glGetDouble(org.lwjgl.opengl.GL11.GL_DEPTH_CLEAR_VALUE);
         // Preserve the main view's wider frustum/chunk visibility list: only the
         // projection narrows. Extra culling work is preferable to missing chunks.
-        Matrix4f scopeProjection = new Matrix4f().scaling(magnification, magnification, 1)
+        Matrix4f scopeProjection = new Matrix4f().scaling(magnification * region.scaleX(), magnification * region.scaleY(), 1)
                 .mul(worldProjection);
+        if (distanceLimit > 0) {
+            // Remap clip depth only. The near plane stays at -w even with view bob.
+            float far = mc.gameRenderer.getDepthFar();
+            if (far > distanceLimit) {
+                float a = (1f - .05f / far) / (1f - .05f / distanceLimit);
+                scopeProjection = new Matrix4f().m22(a).m32(a - 1f).mul(scopeProjection);
+            }
+        }
         // DH's own AA setting controls TAA; shader packs retain their own AA path.
         DhTemporalState.prepare(!shaderPass,
                 context + ":" + settings + ":" + scopeProjection.m00() + ":" + scopeProjection.m11(), now);
         rendering = true;
-        long metricStart = RenderMetrics.begin();
-        GpuRenderMetrics.beginWorld();
         RenderSystem.getModelViewStack().pushPose();
         mc.getProfiler().push("tacz_pip_world");
         try {
@@ -192,7 +256,7 @@ public final class ScopeFramebufferPrototype {
                 // Oculus' normal resize path does not rebuild every DH attachment
                 // and shader history target. Destroy the scope pipeline BEFORE its
                 // textures are replaced, preventing stale/recycled GL texture IDs.
-                // This is a one-time cost on resolution changes, never per frame.
+                // Only resolution or crop setting changes can reach this path.
                 if (shaderPass) ShaderScopeContext.release();
                 target.resize(width, height, Minecraft.ON_OSX);
             }
@@ -231,36 +295,7 @@ public final class ScopeFramebufferPrototype {
             RenderSystem.disableBlend();
             mc.getProfiler().pop();
             rendering = false;
-            RenderMetrics.end(RenderMetrics.WORLD, metricStart);
-            GpuRenderMetrics.endWorld();
         }
-    }
-
-    @SubscribeEvent
-    public static void preview(RenderGuiEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!PrototypeConfig.PREVIEW.get() || !ready || target == null || ScopeImageShader.get() == null || mc.screen != null || mc.options.hideGui) return;
-        var gui = event.getGuiGraphics();
-        int width = Math.min(240, event.getWindow().getGuiScaledWidth() / 3);
-        int height = Math.max(1, width * target.height / target.width);
-        int x = event.getWindow().getGuiScaledWidth() - width - 8, y = 20;
-        gui.fill(x - 2, y - 2, x + width + 2, y + height + 2, 0xffeeeeee);
-        gui.flush();
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableBlend();
-        RenderSystem.setShader(ScopeImageShader::get);
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.setShaderTexture(0, target.getColorTextureId());
-        Matrix4f matrix = gui.pose().last().pose();
-        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        buffer.vertex(matrix, x, y + height, 0).uv(0, 0).endVertex();
-        buffer.vertex(matrix, x + width, y + height, 0).uv(1, 0).endVertex();
-        buffer.vertex(matrix, x + width, y, 0).uv(1, 1).endVertex();
-        buffer.vertex(matrix, x, y, 0).uv(0, 1).endVertex();
-        BufferUploader.drawWithShader(buffer.end());
-        RenderSystem.enableDepthTest();
-        gui.drawString(mc.font, String.format(Locale.ROOT, "PiP Preview | %.2fx", magnification), x, 8, 0xffffff);
     }
 
     @SubscribeEvent
@@ -277,6 +312,8 @@ public final class ScopeFramebufferPrototype {
         warned = false;
         worldView = null;
         cacheLevel = null;
+        expandedOptics.clear();
+        cropTarget = null;
         cacheSettings = null;
         if (target != null) {
             target.destroyBuffers();

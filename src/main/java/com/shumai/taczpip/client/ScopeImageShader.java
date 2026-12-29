@@ -49,7 +49,6 @@ public final class ScopeImageShader {
                     shader = loaded;
                     ReticleRenderType.clearCache();
                     ApertureAlpha.clear();
-                    if (Boolean.getBoolean("taczpip.renderChecks")) RenderChecks.run();
                 });
     }
 

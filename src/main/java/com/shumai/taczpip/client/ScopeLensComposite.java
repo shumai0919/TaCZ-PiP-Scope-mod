@@ -3,6 +3,7 @@ package com.shumai.taczpip.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.shumai.taczpip.PrototypeConfig;
+import static com.shumai.taczpip.PrototypeConfig.LensQuality.*;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -13,6 +14,7 @@ public final class ScopeLensComposite {
     private static int[] lastOpticalIndices = new int[0];
     private static EyeBoxState[] eyes = new EyeBoxState[0];
     private static LensBounds[] lensBounds = new LensBounds[0];
+    private static org.joml.Vector4f muzzleAim, handAim;
     private static float aimingProgress;
     private static final net.minecraft.resources.ResourceLocation[] SURFACE_TEXTURES = {
             new net.minecraft.resources.ResourceLocation("tacz_pip_scope","textures/effect/lens_surface.png"),
@@ -26,17 +28,62 @@ public final class ScopeLensComposite {
         return i<lensBounds.length && i<eyes.length
                 ? PupilShape.eyePlanes(lensBounds[i],eyes[i].visibility(),width,height,eyes[i].shiftX(),eyes[i].shiftY()) : new float[0];
     }
-    public static void setLensBounds(LensBounds[] bounds) { lensBounds = bounds; }
+    public static void setLensBounds(LensBounds[] bounds) {
+        lensBounds = bounds;
+        ScopeFramebufferPrototype.checkCoverage(bounds, eyes);
+    }
+
+    public static void setMuzzle(PoseStack pose, java.util.List<com.tacz.guns.client.model.bedrock.BedrockPart> path) {
+        muzzleAim = handAim = null;
+        if (path == null || path.isEmpty()) return;
+        pose.pushPose();
+        try {
+            for (var part : path) part.translateAndRotateAndScale(pose);
+            var view = new Matrix4f(RenderSystem.getModelViewStack().last().pose()).mul(pose.last().pose());
+            handAim = OpticAlignment.direction(view, RenderSystem.getProjectionMatrix(),
+                    ScopeFramebufferPrototype.lensMagnification());
+            muzzleAim = OpticAlignment.direction(view, ScopeFramebufferPrototype.lensProjection(),
+                    ScopeFramebufferPrototype.lensMagnification());
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    public static Matrix4f gunProjection(Matrix4f hand, float zoom) {
+        var result = new Matrix4f().scaling(zoom, zoom, 1).mul(hand);
+        if (muzzleAim != null && handAim != null) {
+            // The model and world can use different FOVs. Match their vanishing
+            // points without changing the apparent scale of the nearby gun.
+            result.translateLocal(muzzleAim.x - handAim.x, muzzleAim.y - handAim.y, 0);
+        }
+        return result;
+    }
+
+    public static void drawAlignedReticle(int node, Runnable draw) {
+        int i = java.util.Arrays.binarySearch(lastOpticalIndices, node + 1);
+        if (i < 0 || i >= lensBounds.length || !ScopeFramebufferPrototype.hasLensFrame()) {
+            draw.run();
+            return;
+        }
+        var original = new Matrix4f(RenderSystem.getProjectionMatrix());
+        var sorting = RenderSystem.getVertexSorting();
+        try {
+            RenderSystem.setProjectionMatrix(OpticAlignment.reticle(original, lensBounds[i], muzzleAim), sorting);
+            draw.run();
+        } finally {
+            RenderSystem.setProjectionMatrix(original, sorting);
+        }
+    }
     public static void setEyeBox(EyeBoxState[] states) { eyes=states; }
     public static void softenMaskEdge() {
         if (!available() || !hasComposite() || !OpticsPolicy.isOpticalViewSelected()
-                || !PrototypeConfig.LENS_EFFECTS.get() || !PrototypeConfig.EYEBOX_EFFECT.get()
-                || PrototypeConfig.DEBUG_LENS_MASK.get()) return;
+                || !PrototypeConfig.LENS_EFFECTS.get() || !PrototypeConfig.EYEBOX_EFFECT.get()) return;
         ScopeMaskFeather.draw(lastOpticalIndices, eyes, lensBounds);
     }
     private ScopeLensComposite() {}
 
     public static void clearReticle() {
+        muzzleAim = handAim = null;
         reticle = null; lastOpticalIndices = new int[0]; lensBounds = new LensBounds[0];
         eyes = new EyeBoxState[0]; aimingProgress=0; ShaderLensLate.reset();
     }
@@ -68,7 +115,6 @@ public final class ScopeLensComposite {
         var mc = Minecraft.getInstance();
         if (!available()) return;
         if (!ShaderLensLate.isDrawing()) lastOpticalIndices = opticalIndices;
-        long metricStart = RenderMetrics.begin();
         var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         var shader = RenderSystem.getShader();
@@ -100,11 +146,12 @@ public final class ScopeLensComposite {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(new Matrix4f(), sorting);
             RenderSystem.setShader(ScopeImageShader::get);
+            var region = ScopeFramebufferPrototype.region();
+            ScopeImageShader.get().safeGetUniform("WorldScale").set(region.scaleX(), region.scaleY());
             ScopeImageShader.get().safeGetUniform("OpticsEnabled").set(0f);
             ScopeImageShader.get().safeGetUniform("IdleGlass").set(0f);
             RenderSystem.setShaderTexture(1,SURFACE_TEXTURES[Math.max(0,Math.min(SURFACE_TEXTURES.length-1,
                     PrototypeConfig.SURFACE_TEXTURE_TYPE.get()))]);
-            ScopeImageShader.get().safeGetUniform("MaskDebug").set(PrototypeConfig.DEBUG_LENS_MASK.get() ? 1.0f : 0.0f);
             ScopeImageShader.get().safeGetUniform("LensReady").set(target == null ? 0.0f : 1.0f);
             RenderSystem.setShaderColor(1, 1, 1, 1);
             RenderSystem.setShaderTexture(0, target == null ? 0 : target.getColorTextureId());
@@ -162,6 +209,7 @@ public final class ScopeLensComposite {
                     var imageShader = ScopeImageShader.get();
                     imageShader.safeGetUniform("OpticsEnabled").set(valid ? 1f : 0f);
                     if (valid) {
+                        var quality = PrototypeConfig.LENS_QUALITY.get();
                         imageShader.safeGetUniform("LensCenter").set(bounds.x(), bounds.y());
                         imageShader.safeGetUniform("LensRadius").set(bounds.rx(), bounds.ry());
                         var eye=bounds.eye();
@@ -171,37 +219,37 @@ public final class ScopeLensComposite {
                             viewY=Math.max(-2,Math.min(2,(eye.pupilY()-eye.centerY())/bounds.ry()));
                         }
                         imageShader.safeGetUniform("LensView").set(viewX,viewY);
-                        imageShader.safeGetUniform("EdgeRefraction").set(PrototypeConfig.EDGE_REFRACTION.get()
+                        imageShader.safeGetUniform("EdgeRefraction").set(quality.enabled(PrototypeConfig.EDGE_REFRACTION.get(), MEDIUM)
                                 ? PrototypeConfig.EDGE_REFRACTION_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Ghost").set(PrototypeConfig.LENS_GHOST.get()
+                        imageShader.safeGetUniform("Ghost").set(quality.enabled(PrototypeConfig.LENS_GHOST.get(), HIGH)
                                 ? PrototypeConfig.GHOST_STRENGTH.get().floatValue() : 0f);
                         imageShader.safeGetUniform("SurfaceTexture").set(PrototypeConfig.SURFACE_TEXTURE.get()?1f:0f);
-                        imageShader.safeGetUniform("Reflection").set(PrototypeConfig.LENS_REFLECTION.get()
+                        imageShader.safeGetUniform("Reflection").set(quality.enabled(PrototypeConfig.LENS_REFLECTION.get(), HIGH)
                                 ? PrototypeConfig.REFLECTION_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("PeripheralBlur").set(PrototypeConfig.PERIPHERAL_BLUR.get()
+                        imageShader.safeGetUniform("PeripheralBlur").set(quality.enabled(PrototypeConfig.PERIPHERAL_BLUR.get(), HIGH)
                                 ? PrototypeConfig.PERIPHERAL_BLUR_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Dirt").set(PrototypeConfig.LENS_DIRT.get()
+                        imageShader.safeGetUniform("Dirt").set(quality.enabled(PrototypeConfig.LENS_DIRT.get(), MEDIUM)
                                 ? PrototypeConfig.DIRT_STRENGTH.get().floatValue() : 0f);
                         float scratchDensity=PrototypeConfig.SCRATCH_DENSITY.get().floatValue();
                         float scratchSize=PrototypeConfig.SCRATCH_SIZE.get().floatValue();
                         imageShader.safeGetUniform("ScratchDensity").set(scratchDensity);
                         imageShader.safeGetUniform("ScratchSize").set(scratchSize);
                         imageShader.safeGetUniform("SurfacePattern").set(PrototypeConfig.SURFACE_PATTERN.get().floatValue());
-                        imageShader.safeGetUniform("Scratches").set(PrototypeConfig.LENS_SCRATCHES.get() && (PrototypeConfig.SURFACE_TEXTURE.get() || scratchDensity>0) && scratchSize>0
+                        imageShader.safeGetUniform("Scratches").set(quality.enabled(PrototypeConfig.LENS_SCRATCHES.get(), MEDIUM) && (PrototypeConfig.SURFACE_TEXTURE.get() || scratchDensity>0) && scratchSize>0
                                 ? PrototypeConfig.SCRATCH_STRENGTH.get().floatValue() : 0f);
                         float[] shape=LensShapeMetric.coefficients(bounds);
                         imageShader.safeGetUniform("OpticEdgeCount").set(shape.length/2f);
                         for(int edge=0;edge<shape.length/2;edge++)
                             imageShader.safeGetUniform("OpticEdges["+edge+"]").set(shape[edge*2],shape[edge*2+1]);
-                        imageShader.safeGetUniform("Distortion").set(PrototypeConfig.LENS_DISTORTION.get()
+                        imageShader.safeGetUniform("Distortion").set(quality.enabled(PrototypeConfig.LENS_DISTORTION.get(), LOW)
                                 ? PrototypeConfig.DISTORTION_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Chromatic").set(PrototypeConfig.CHROMATIC_ABERRATION.get()
+                        imageShader.safeGetUniform("Chromatic").set(quality.enabled(PrototypeConfig.CHROMATIC_ABERRATION.get(), MEDIUM)
                                 ? PrototypeConfig.CHROMATIC_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Vignette").set(PrototypeConfig.LENS_VIGNETTE.get()
+                        imageShader.safeGetUniform("Vignette").set(quality.enabled(PrototypeConfig.LENS_VIGNETTE.get(), LOW)
                                 ? PrototypeConfig.VIGNETTE_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Coating").set(PrototypeConfig.LENS_COATING.get()
+                        imageShader.safeGetUniform("Coating").set(quality.enabled(PrototypeConfig.LENS_COATING.get(), LOW)
                                 ? PrototypeConfig.COATING_STRENGTH.get().floatValue() : 0f);
-                        imageShader.safeGetUniform("Haze").set(PrototypeConfig.LENS_HAZE.get()
+                        imageShader.safeGetUniform("Haze").set(quality.enabled(PrototypeConfig.LENS_HAZE.get(), MEDIUM)
                                 ? PrototypeConfig.HAZE_STRENGTH.get().floatValue() : 0f);
                     }
                     RenderSystem.stencilFunc(GL11.GL_EQUAL, 255 - lastOpticalIndices[i], 0xff);
@@ -212,8 +260,8 @@ public final class ScopeLensComposite {
             ScopeImageShader.get().safeGetUniform("OpticsEnabled").set(0f);
             ScopeImageShader.get().safeGetUniform("IdleGlass").set(0f);
             ScopeImageShader.get().safeGetUniform("PupilLimited").set(0f);
-            ScopeImageShader.get().safeGetUniform("MaskDebug").set(0.0f);
             ScopeImageShader.get().safeGetUniform("LensReady").set(1.0f);
+            ScopeImageShader.get().safeGetUniform("WorldScale").set(1f, 1f);
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.stencilMask(writeMask);
             RenderSystem.stencilOp(stencilFail, depthFail, depthPass);
@@ -229,7 +277,6 @@ public final class ScopeLensComposite {
             if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
             if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            RenderMetrics.end(RenderMetrics.COMPOSITE, metricStart);
         }
     }
 

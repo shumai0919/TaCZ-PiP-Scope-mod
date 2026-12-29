@@ -27,10 +27,8 @@ public final class CubeVertexReuse {
         if (scope.replay()) {
             if (frame != VertexReuseContext.frame() || owner != scope.owner() || data.length != size
                     || !pose.equals(current.pose()) || !normal.equals(current.normal()) || !sameGeometry(polygons)) {
-                if (VertexReuseContext.PROFILING) VertexReuseContext.misses++;
                 return false; // Let TaCZ/other mods execute the original compile method.
             }
-            if (VertexReuseContext.PROFILING) VertexReuseContext.hits++;
         } else {
             frame = -1;
             if (data.length != size) data = new float[size];
@@ -48,7 +46,6 @@ public final class CubeVertexReuse {
                 }
             }
             owner = scope.owner(); frame = VertexReuseContext.frame();
-            if (VertexReuseContext.PROFILING) VertexReuseContext.captures++;
         }
         int i = 0;
         for (var polygon : polygons) for (var vertex : polygon.vertices) {

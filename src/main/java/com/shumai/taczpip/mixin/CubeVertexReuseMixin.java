@@ -20,15 +20,12 @@ public abstract class CubeVertexReuseMixin {
     private void taczpip$reuse(PoseStack.Pose pose, VertexConsumer consumer, int light, int overlay,
                               float r, float g, float b, float a, CallbackInfo ci) {
         if (!VertexReuseContext.ENABLED) return;
-        if (VertexReuseContext.PROFILING) VertexReuseContext.cubeCalls++;
         if (!VertexReuseContext.eligible()) {
-            if (VertexReuseContext.PROFILING) VertexReuseContext.cubeOutsideScope++;
             return;
         }
         // Custom/subclass geometry (including mesh loaders) remains on its original path.
         Class<?> type = getClass();
         if (type != BedrockCubeBox.class && type != BedrockCubePerFace.class) {
-            if (VertexReuseContext.PROFILING) VertexReuseContext.cubeSubclass++;
             return;
         }
         if (taczpip$cache == null) taczpip$cache = new CubeVertexReuse();

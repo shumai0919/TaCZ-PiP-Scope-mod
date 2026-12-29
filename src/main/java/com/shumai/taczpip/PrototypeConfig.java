@@ -7,17 +7,9 @@ public final class PrototypeConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLED;
     public static final ForgeConfigSpec.BooleanValue LENS;
     public static final java.util.function.Supplier<Boolean> FRAMEBUFFER = () -> PrototypeConfig.LENS.get();
-    public static final java.util.function.Supplier<Boolean> PREVIEW = () -> false;
     public static final ForgeConfigSpec.DoubleValue ZOOM_TRANSITION_SECONDS;
     public static final ForgeConfigSpec.BooleanValue LOCK_MODEL_VIEW;
     public static final ForgeConfigSpec.BooleanValue SHOW_GUN;
-    // Internal switches are not registered in the user-facing configuration.
-    public static final java.util.function.Supplier<Boolean> DEBUG_LENS_MASK = () -> false;
-    // Normal-use build: stale launcher arguments/marker files cannot enable profiling.
-    private static final boolean PROFILE = false;
-    public static final java.util.function.Supplier<Boolean> METRICS = () -> PROFILE;
-    public static final java.util.function.Supplier<Boolean> GPU_METRICS = () -> PROFILE;
-    public static final java.util.function.Supplier<Boolean> DEFER_RETICLE = () -> true;
     public static final ForgeConfigSpec.BooleanValue LENS_EFFECTS, LENS_DISTORTION, CHROMATIC_ABERRATION, LENS_VIGNETTE, EYEBOX_EFFECT;
     public static final ForgeConfigSpec.DoubleValue DISTORTION_STRENGTH, CHROMATIC_STRENGTH, VIGNETTE_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue MASK_EDGE_SOFTNESS;
@@ -33,6 +25,15 @@ public final class PrototypeConfig {
     public static final ForgeConfigSpec.BooleanValue EDGE_REFRACTION, LENS_GHOST, GUN_FOCUS_BLUR, IDLE_GLASS, SURFACE_TEXTURE;
     public static final ForgeConfigSpec.DoubleValue EDGE_REFRACTION_STRENGTH, GHOST_STRENGTH, GUN_BLUR_STRENGTH, IDLE_GLASS_STRENGTH;
     public static final ForgeConfigSpec.IntValue PIP_RESOLUTION, PIP_MAX_FPS;
+    public enum LensQuality {
+        CUSTOM, LOW, MEDIUM, HIGH;
+        public boolean enabled(boolean custom, LensQuality minimum) {
+            return this == CUSTOM ? custom : ordinal() >= minimum.ordinal();
+        }
+    }
+    public static final ForgeConfigSpec.EnumValue<LensQuality> LENS_QUALITY;
+    public static final ForgeConfigSpec.IntValue PIP_DISTANCE;
+    public static final ForgeConfigSpec.BooleanValue PIP_SHADOWS, PIP_FLASH, PIP_CROP;
     public static final ForgeConfigSpec.BooleanValue PIP_ENTITIES, PIP_BLOCK_ENTITIES, PIP_PARTICLES;
 
     static {
@@ -51,13 +52,13 @@ public final class PrototypeConfig {
         LOCK_MODEL_VIEW = builder.comment("Keep the aiming position stable when switching magnification.")
                 .translation("tacz_pip_scope.config.lockOpticalModelView")
                 .define("lockOpticalModelView", true);
-        SHOW_GUN = builder.comment("Show the gun through the scope.")
-                .translation("tacz_pip_scope.config.showGunInsidePipLens")
-                .define("showGunInsidePipLens", true);
         LENS_EFFECTS = builder.comment("Enable lens appearance effects.")
                 .translation("tacz_pip_scope.config.lensEffects").define("lensEffects", true);
 
-        // Optical image and aperture. Preserve existing config paths and saved values.
+        LENS_QUALITY = builder.comment("Lens effect preset. CUSTOM uses individual toggles. Presets preserve saved strengths.")
+                .translation("tacz_pip_scope.config.lensQuality").defineEnum("lensQuality", LensQuality.CUSTOM);
+
+        builder.comment("Distortion, color and lens edges.").translation("tacz_pip_scope.config.optics").push("optics");
         LENS_DISTORTION = builder.translation("tacz_pip_scope.config.lensDistortion").define("lensDistortion", true);
         DISTORTION_STRENGTH = builder.comment("Lens distortion strength; high values can fold the image.")
                 .translation("tacz_pip_scope.config.distortionStrength").defineInRange("distortionStrength", 0.08, 0.0, 1.0);
@@ -78,7 +79,8 @@ public final class PrototypeConfig {
         MASK_EDGE_SOFTNESS = builder.comment("Aiming mask feather width; zero disables feathering.")
                 .translation("tacz_pip_scope.config.maskEdgeSoftness").defineInRange("maskEdgeSoftness", 0.1, 0.0, 1.0);
 
-        // Surface. Preserve existing config paths and saved values.
+        builder.pop();
+        builder.comment("Coating, reflections, haze and ghosting.").translation("tacz_pip_scope.config.light").push("light");
         LENS_COATING = builder.translation("tacz_pip_scope.config.lensCoating").define("lensCoating", true);
         COATING_STRENGTH = builder.comment("Approximate colored lens reflection strength; zero disables it.")
                 .translation("tacz_pip_scope.config.coatingStrength").defineInRange("coatingStrength", 0.12, 0.0, 1.0);
@@ -91,7 +93,8 @@ public final class PrototypeConfig {
         LENS_GHOST = builder.translation("tacz_pip_scope.config.lensGhost").define("lensGhost", true);
         GHOST_STRENGTH = builder.comment("Approximate bright-scene ghost strength; zero disables it.")
                 .translation("tacz_pip_scope.config.ghostStrength").defineInRange("ghostStrength", 0.1, 0.0, 1.0);
-        // Keep paths/defaults stable: the procedural fallback is still used, not obsolete.
+        builder.pop();
+        builder.comment("Lens scratches and dirt.").translation("tacz_pip_scope.config.surface").push("surface");
         SURFACE_TEXTURE = builder.comment("ON: image mode for dirt/scratches. OFF: procedural mode, not effects disabled.")
                 .translation("tacz_pip_scope.config.surfaceTexture").define("surfaceTexture", true);
         SURFACE_TEXTURE_TYPE = builder.comment("Image mode only, shared by dirt/scratches: 0 original, 1 fine wear, 2 wiping marks, 3 smudges.")
@@ -109,7 +112,11 @@ public final class PrototypeConfig {
         SCRATCH_SIZE = builder.comment("Both modes: scratch image scale (may crop edges) or procedural line length/width. Does not scale dirt. Zero disables scratches.")
                 .translation("tacz_pip_scope.config.scratchSize").defineInRange("scratchSize", 1.4, 0.0, 4.0);
 
-        // Focus and non-ADS. Preserve existing config paths and saved values.
+        builder.pop();
+        builder.comment("Gun visibility, focus and idle glass.").translation("tacz_pip_scope.config.weaponView").push("weaponView");
+        SHOW_GUN = builder.comment("Show the gun through the scope.")
+                .translation("tacz_pip_scope.config.showGunInsidePipLens")
+                .define("showGunInsidePipLens", true);
         GUN_FOCUS_BLUR = builder.translation("tacz_pip_scope.config.gunFocusBlur").define("gunFocusBlur", true);
         GUN_BLUR_STRENGTH = builder.comment("Inner gun layer focus softness; zero preserves the sharp path.")
                 .translation("tacz_pip_scope.config.gunBlurStrength").defineInRange("gunBlurStrength", 0.05, 0.0, 1.0);
@@ -117,8 +124,16 @@ public final class PrototypeConfig {
         IDLE_GLASS_STRENGTH = builder.comment("Non-ADS glass highlight strength; zero disables it.")
                 .translation("tacz_pip_scope.config.idleGlassStrength").defineInRange("idleGlassStrength", 0.25, 0.0, 1.0);
 
-        // Performance. Preserve existing config paths and saved values.
+        builder.pop();
         builder.comment("Scope-only performance settings.").translation("tacz_pip_scope.config.performance").push("performance");
+        PIP_CROP = builder.comment("Render a smaller central world view with a safety margin for the lens.")
+                .translation("tacz_pip_scope.config.pipCrop").define("pipCrop", true);
+        PIP_DISTANCE = builder.comment("Limit the scope world far plane in chunks. Zero uses the original view. Ignored when Distant Horizons is installed to prevent terrain gaps.")
+                .translation("tacz_pip_scope.config.pipDistance").defineInRange("pipDistance", 0, 0, 64);
+        PIP_SHADOWS = builder.comment("Render vanilla entity shadows inside the scope.")
+                .translation("tacz_pip_scope.config.pipShadows").define("pipShadows", true);
+        PIP_FLASH = builder.comment("Show the TaCZ muzzle flash in the inner gun pass.")
+                .translation("tacz_pip_scope.config.pipFlash").define("pipFlash", true);
         PIP_RESOLUTION = builder.comment("Scope render resolution percent. Lower values reduce detail.")
                 .translation("tacz_pip_scope.config.pipResolution").defineInRange("pipResolution", 75, 25, 100);
         PIP_MAX_FPS = builder.comment("Maximum scope world updates per second. Zero is unlimited; lower values cause visual lag.")

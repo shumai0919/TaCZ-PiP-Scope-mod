@@ -14,6 +14,10 @@ public final class TaczPipScope {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public TaczPipScope() {
+        if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) {
+            var path = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve(MOD_ID + "-client.toml");
+            ConfigMigration.upgrade(path, PrototypeConfig.SPEC.getValues());
+        }
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.CLIENT, PrototypeConfig.SPEC);
 

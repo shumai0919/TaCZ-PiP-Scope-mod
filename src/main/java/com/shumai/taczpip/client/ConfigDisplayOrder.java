@@ -7,13 +7,14 @@ import net.minecraft.client.resources.language.I18n;
 public final class ConfigDisplayOrder {
     private ConfigDisplayOrder() {}
     public static final List<String> KEYS=List.of(
-        "enableWorldFovPrototype","enableLensComposite","zoomTransitionSeconds","lockOpticalModelView","showGunInsidePipLens","lensEffects",
+        "enableLensComposite","enableWorldFovPrototype","lensEffects","lensQuality","zoomTransitionSeconds","lockOpticalModelView",
+        "optics","light","surface","weaponView","performance",
         "lensDistortion","distortionStrength","edgeRefraction","edgeRefractionStrength","chromaticAberration","chromaticStrength",
         "lensVignette","vignetteStrength","peripheralBlur","peripheralBlurStrength","eyeboxEffect","maskEdgeSoftness",
         "lensCoating","coatingStrength","lensReflection","reflectionStrength","lensHaze","hazeStrength","lensGhost","ghostStrength",
         "surfaceTexture","surfaceTextureType","surfacePattern","lensDirt","dirtStrength","lensScratches","scratchStrength","scratchSize","scratchDensity",
-        "gunFocusBlur","gunBlurStrength","idleGlass","idleGlassStrength","performance",
-        "pipResolution","pipMaxFps","pipEntities","pipBlockEntities","pipParticles");
+        "showGunInsidePipLens","gunFocusBlur","gunBlurStrength","idleGlass","idleGlassStrength",
+        "pipResolution","pipMaxFps","pipCrop","pipDistance","pipEntities","pipShadows","pipBlockEntities","pipParticles","pipFlash");
     public static void sort(Object screen,List<Object> items,Comparator<Object> original) {
         try {
             Object config=screen.getClass().getMethod("getActiveConfig").invoke(screen);

@@ -29,7 +29,6 @@ public final class ScopeMaskFeather {
         int func = GL11.glGetInteger(GL11.GL_STENCIL_FUNC), ref = GL11.glGetInteger(GL11.GL_STENCIL_REF);
         int mask = GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK), writeMask = GL11.glGetInteger(GL11.GL_STENCIL_WRITEMASK);
         var modelView = RenderSystem.getModelViewStack();
-        long metric = RenderMetrics.begin();
         modelView.pushPose();
         try {
             modelView.setIdentity(); RenderSystem.applyModelViewMatrix();
@@ -73,7 +72,6 @@ public final class ScopeMaskFeather {
             RenderSystem.setShader(() -> oldShader);
             RenderSystem.setProjectionMatrix(projection,sorting);
             modelView.popPose(); RenderSystem.applyModelViewMatrix();
-            RenderMetrics.end(RenderMetrics.COMPOSITE,metric);
         }
     }
 }

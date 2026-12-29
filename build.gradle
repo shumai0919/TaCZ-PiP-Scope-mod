@@ -110,6 +110,10 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
+    // These development-only event subscribers can take screenshots or stop the test client.
+    exclude 'com/shumai/taczpip/client/MenuSmokeCheck*.class',
+            'com/shumai/taczpip/client/ShaderWorldChecks*.class',
+            'com/shumai/taczpip/client/RenderChecks*.class'
     manifest {
         attributes([
                 'Specification-Title'      : mod_id,

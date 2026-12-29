@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 
-/** Independent transparent gun layer: same pixel grid as PiP, but refreshed every frame. */
+/** Full-view gun layer keeps a blur guard band independent of the cropped world. */
 public final class ScopeGunResolution {
     private static TextureTarget gunTarget;
     private ScopeGunResolution() {}
@@ -23,10 +23,10 @@ public final class ScopeGunResolution {
         var main = mc.getMainRenderTarget();
         var shader = ScopeImageShader.gunComposite();
         if (lens == null) return;
-        if (focus.radius1080() == 0 && focus.opacity() == 1 && lens.width == main.width && lens.height == main.height) {
-            long depthStart = RenderMetrics.begin();
-            try { LensDepthReset.clear(); }
-            finally { RenderMetrics.end(RenderMetrics.BODY_DEPTH, depthStart); }
+        int width = PipPerformanceRules.dimension(main.width, PrototypeConfig.PIP_RESOLUTION.get());
+        int height = PipPerformanceRules.dimension(main.height, PrototypeConfig.PIP_RESOLUTION.get());
+        if (focus.radius1080() == 0 && focus.opacity() == 1 && width == main.width && height == main.height) {
+            LensDepthReset.clear();
             gun.run();
             return;
         }
@@ -51,9 +51,9 @@ public final class ScopeGunResolution {
         var modelView = RenderSystem.getModelViewStack();
         modelView.pushPose();
         try {
-            if (gunTarget == null) gunTarget = new TextureTarget(lens.width, lens.height, true, Minecraft.ON_OSX);
-            else if (gunTarget.width != lens.width || gunTarget.height != lens.height)
-                gunTarget.resize(lens.width, lens.height, Minecraft.ON_OSX);
+            if (gunTarget == null) gunTarget = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+            else if (gunTarget.width != width || gunTarget.height != height)
+                gunTarget.resize(width, height, Minecraft.ON_OSX);
             gunTarget.setFilterMode(GL11.GL_LINEAR);
             mc.mainRenderTarget = gunTarget;
             gunTarget.setClearColor(0, 0, 0, 0);

@@ -134,7 +134,7 @@ public final class EyeBoxMeasure implements VertexConsumer {
         var c=projection.transform(new Vector4f(center,1));
         var p=projection.transform(new Vector4f((float)pupil.x(),(float)pupil.y(),(float)pupil.z(),1));
         if(!Float.isFinite(c.w)||!Float.isFinite(p.w)||c.w<=0||p.w<=0) return EyeProjection.CLOSED;
-        var result=new EyeProjection(c.x/c.w*.5f+.5f,c.y/c.w*.5f+.5f,p.x/p.w*.5f+.5f,p.y/p.w*.5f+.5f,true);
+        var result=new EyeProjection(c.x/c.w*.5f+.5f,c.y/c.w*.5f+.5f,p.x/p.w*.5f+.5f,p.y/p.w*.5f+.5f,true,c.w);
         return result.finite()?result:EyeProjection.CLOSED;
     }
     @Override public VertexConsumer vertex(double x, double y, double z) {

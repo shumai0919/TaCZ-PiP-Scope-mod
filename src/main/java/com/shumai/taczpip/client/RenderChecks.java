@@ -6,9 +6,24 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.MixinEnvironment;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import com.shumai.taczpip.TaczPipScope;
 
 /** Opt-in dev-client checks (-PpipRenderChecks), never enabled in Prism by default. */
+@Mod.EventBusSubscriber(modid = TaczPipScope.MOD_ID, value = Dist.CLIENT)
 public final class RenderChecks {
+    private static net.minecraft.client.renderer.ShaderInstance checked;
+
+    @SubscribeEvent
+    public static void frame(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !Boolean.getBoolean("taczpip.renderChecks")
+                || ScopeImageShader.get() == null || checked == ScopeImageShader.get()) return;
+        checked = ScopeImageShader.get();
+        run();
+    }
     private RenderChecks() {}
     private static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException("PiP render check failed: " + message);
