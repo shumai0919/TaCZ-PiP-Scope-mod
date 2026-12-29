@@ -11,6 +11,9 @@ import com.tacz.guns.client.resource.pojo.model.BedrockModelPOJO;
 import com.tacz.guns.client.resource.pojo.model.BedrockVersion;
 import org.joml.Matrix4f;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.spongepowered.asm.mixin.injection.Group;
+import org.spongepowered.asm.mixin.Unique;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.opengl.GL11;
@@ -23,22 +26,57 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
     protected BedrockGunModelMixin(BedrockModelPOJO pojo, BedrockVersion version) { super(pojo, version); }
 
-    @Inject(method = "render", at = @At("HEAD"))
+    private static final String PREFIX = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;II";
+    private static final String LEGACY = PREFIX + ")V";
+    private static final String BUFFERED = PREFIX + "FFFFLnet/minecraft/client/renderer/MultiBufferSource;)V";
+    private static final String START = "Lcom/tacz/guns/api/item/IGun;getIGunOrNull(Lnet/minecraft/world/item/ItemStack;)Lcom/tacz/guns/api/item/IGun;";
+    private static final String END = "Lcom/tacz/guns/util/RenderHelper;disableItemEntityStencilTest()V";
+
+    // In 1.2 the six-argument entry point delegates. Hook only the actual draw.
+    @Group(name = "taczpipAim", min = 1, max = 1)
+    @Inject(method = LEGACY, at = @At(value = "INVOKE", target = START), require = 0)
     private void taczpip$aim(PoseStack pose, ItemStack gun, ItemDisplayContext context,
                              RenderType type, int light, int overlay, CallbackInfo ci) {
+        taczpip$measure(pose, context);
+    }
+
+    @Unique
+    private void taczpip$measure(PoseStack pose, ItemDisplayContext context) {
         if (!context.firstPerson() || !ScopeFramebufferPrototype.hasLensFrame()) return;
         var path = ((BedrockGunModel)(Object)this).getMuzzleFlashPosPath();
         ScopeLensComposite.setMuzzle(pose, path);
+    }
+
+    @Group(name = "taczpipAim", min = 1, max = 1)
+    @Inject(method = BUFFERED, at = @At(value = "INVOKE", target = START), require = 0)
+    private void taczpip$aimBuffered(PoseStack pose, ItemStack gun, ItemDisplayContext context,
+                             RenderType type, int light, int overlay, float r, float g, float b, float a,
+                             MultiBufferSource buffers, CallbackInfo ci) {
+        taczpip$measure(pose, context);
     }
 
     // The original body pass keeps TaCZ's outside-lens stencil test. Add a
     // second body-only pass, after it but before TaCZ clears the lens stencil.
     // Calling the superclass excludes the separately rendered scope attachment
     // and avoids repeating animation/camera updates or recursive gun rendering.
-    @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lcom/tacz/guns/util/RenderHelper;disableItemEntityStencilTest()V"))
+    @Group(name = "taczpipBody", min = 1, max = 1)
+    @Inject(method = LEGACY, at = @At(value = "INVOKE", target = END), require = 0)
     private void taczpip$keepVisibleGun(PoseStack pose, ItemStack gun, ItemDisplayContext context,
                                      RenderType type, int light, int overlay, CallbackInfo ci) {
+        taczpip$foreground(pose, context, type, light, overlay, 1, 1, 1, 1, null);
+    }
+
+    @Group(name = "taczpipBody", min = 1, max = 1)
+    @Inject(method = BUFFERED, at = @At(value = "INVOKE", target = END), require = 0)
+    private void taczpip$keepVisibleGunBuffered(PoseStack pose, ItemStack gun, ItemDisplayContext context,
+                                       RenderType type, int light, int overlay, float r, float g, float b, float a,
+                                       MultiBufferSource buffers, CallbackInfo ci) {
+        taczpip$foreground(pose, context, type, light, overlay, r, g, b, a, buffers);
+    }
+
+    @Unique
+    private void taczpip$foreground(PoseStack pose, ItemDisplayContext context, RenderType type, int light,
+                                    int overlay, float r, float g, float b, float a, MultiBufferSource buffers) {
         if (context.firstPerson() && com.shumai.taczpip.client.OculusCompat.shadersActive()
                 && !com.shumai.taczpip.client.ShaderLensLate.isDrawing()) {
             // Do not put magnified hand depth into the shader pack's world
@@ -56,7 +94,7 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
                 boolean previousHand = gunModel.getRenderHand();
                 try {
                     gunModel.setRenderHand(hand);
-                    taczpip$keepVisibleGun(saved, gun, context, type, light, overlay, ci);
+                    taczpip$foreground(saved, context, type, light, overlay, r, g, b, a, buffers);
                 } finally { gunModel.setRenderHand(previousHand); }
             }));
             return;
@@ -78,7 +116,11 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
                 // Its depth cannot occlude a body rendered with a different projection.
                 com.shumai.taczpip.client.ScopeGunResolution.render(zoom,
                         () -> com.shumai.taczpip.client.VertexReuseContext.inner(
-                                () -> super.render(pose, context, type, light, overlay)));
+                                () -> {
+                                    if (buffers == null) super.render(pose, context, type, light, overlay);
+                                    else ((BufferedModelInvoker)(Object)this).taczpip$renderBody(
+                                            pose, context, type, light, overlay, r, g, b, a, buffers);
+                                }));
             } finally {
                 RenderSystem.setProjectionMatrix(projection, sorting);
                 RenderSystem.stencilFunc(func, ref, mask);

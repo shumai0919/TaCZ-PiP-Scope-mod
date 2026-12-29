@@ -8,7 +8,8 @@ import com.shumai.taczpip.client.ReticleBackgroundFilter;
 import com.shumai.taczpip.client.ActiveLensRules;
 import com.shumai.taczpip.client.OpticsPolicy;
 import org.spongepowered.asm.mixin.Unique;
-import com.shumai.taczpip.PrototypeConfig;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.spongepowered.asm.mixin.injection.Group;
 import com.tacz.guns.client.model.BedrockAttachmentModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -93,14 +94,28 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
         }
         return false;
     }
-    @Shadow private void renderTempPart(PoseStack pose, ItemDisplayContext context, RenderType type,
-                                       int light, int overlay, List<BedrockPart> path) { throw new AssertionError(); }
+    private static final String OCULAR = "renderOcularAndDivision(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/client/renderer/RenderType;IIZ";
 
     // Replace the complete optical mask/reticle pass. Previously the original
     // black ocular draw still ran after our stencil promotion/composite.
-    @Inject(method = "renderOcularAndDivision", at = @At("HEAD"), cancellable = true, remap = false)
+    @Group(name = "taczpipLens", min = 1, max = 1)
+    @Inject(method = OCULAR + ")V", at = @At("HEAD"), cancellable = true, require = 0)
     private void taczpip$drawLens(PoseStack pose, ItemDisplayContext context, RenderType type,
                                  int light, int overlay, boolean selective, CallbackInfo ci) {
+        taczpip$composite(pose, context, type, light, overlay, selective, null, ci);
+    }
+
+    @Group(name = "taczpipLens", min = 1, max = 1)
+    @Inject(method = OCULAR + "Lnet/minecraft/client/renderer/MultiBufferSource;)V", at = @At("HEAD"),
+            cancellable = true, require = 0)
+    private void taczpip$drawLensBuffered(PoseStack pose, ItemDisplayContext context, RenderType type,
+                                         int light, int overlay, boolean selective, MultiBufferSource buffers, CallbackInfo ci) {
+        taczpip$composite(pose, context, type, light, overlay, selective, buffers, ci);
+    }
+
+    @Unique
+    private void taczpip$composite(PoseStack pose, ItemDisplayContext context, RenderType type,
+                                    int light, int overlay, boolean selective, MultiBufferSource buffers, CallbackInfo ci) {
         if (isScope() && taczpip$hasOpticalLens() && ScopeLensComposite.available()) {
             var mc = net.minecraft.client.Minecraft.getInstance();
             float progress = com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
@@ -143,7 +158,11 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
                         var path = divisionNodePaths.get(i);
                         var filtered = optical && !path.isEmpty() ? com.shumai.taczpip.client.ReticleTexture.get(
                                 reticleTexture, path.get(path.size()-1), context) : null;
-                        Runnable draw = () -> renderTempPart(saved, context, ReticleRenderType.overlay(type,filtered), light, overlay, path);
+                        Runnable draw = () -> {
+                            var layer = ReticleRenderType.overlay(type, filtered);
+                            if (buffers == null) ((LegacyPartInvoker)(Object)this).taczpip$part(saved, context, layer, light, overlay, path);
+                            else ((BufferedPartInvoker)(Object)this).taczpip$part(saved, context, layer, light, overlay, path, buffers);
+                        };
                         if (optical && !path.isEmpty()) {
                             var division=path.get(path.size()-1);
                             ScopeLensComposite.drawAlignedReticle(i, () ->

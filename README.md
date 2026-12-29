@@ -1,6 +1,6 @@
 # TaCZ Enhanced PiP Scopes
 
-**0.1.1** · Minecraft 1.20.1 · Forge · クライアント用 · 作者 shumoi
+**0.1.2** · Minecraft 1.20.1 · Forge · クライアント用 · 作者 shumoi
 
 TaCZのスコープを覗くと、レンズの中だけが拡大されます。周囲の視野を保ったまま遠くの対象を狙えるPicture-in-Picture（PiP）方式です。レンズの開口はスコープの形に沿い、銃の動きや視線のずれに応じて縁に影がかかります。
 
@@ -9,6 +9,8 @@ TaCZのスコープを覗くと、レンズの中だけが拡大されます。�
 ## 導入・更新
 
 Minecraft 1.20.1、Forge 47.4.10以上、Java 17、Timeless and Classics Zero（TaCZ）1.1.8-hotfix2以上が必要です。ガンパックに追加の依存MODがある場合は、そちらも導入してください。
+
+**TaCZ 1.2.0-hotfix2を使う場合は、PiPを0.1.2以上に更新してください。** PiP 0.1.1では銃の描画処理が変わったため起動時にエラーが発生します。TaCZ 1.1.8-hotfix2も引き続き対象です。他のTaCZアドオンの対応バージョンも確認してください。
 
 1. Minecraftを終了し、クライアントの `mods` フォルダーから旧版や検証版のJARを外します。
 2. CurseForgeで対象バージョンのJARを選び、同じフォルダーに入れます。GitHubの「Source code」は開発用のソース一式です。
@@ -64,7 +66,7 @@ PiPではスコープ用にワールドを追加描画します。負荷が気�
 
 ## ビルドと検証
 
-Java 17で `./gradlew build`（Windowsでは `.\gradlew.bat build`）を実行します。成果物は `build/libs/tacz-enhanced-pip-scopes-0.1.1.jar`、MOD IDは `tacz_pip_scope` です。Gradleのビルドと実ゲームでの確認は別に行います。
+Java 17で `./gradlew build`（Windowsでは `.\gradlew.bat build`）を実行します。成果物は `build/libs/tacz-enhanced-pip-scopes-0.1.2.jar`、MOD IDは `tacz_pip_scope` です。Gradleのビルドと実ゲームでの確認は別に行います。
 
 [導入後の確認手順](TESTING.md) · [開発資料・素材の生成記録](docs/INDEX.md)
 

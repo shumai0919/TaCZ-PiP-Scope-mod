@@ -3,9 +3,9 @@
 ## 導入
 
 1. Minecraft 1.20.1 / Forge 47.4.10 / Java 17のテスト用インスタンスを用意する。普段の47.4.20環境は残し、コピーしたテスト環境で最低対応版を確認する。
-2. TaCZ 1.1.8-hotfix2と、使うパックに必要な依存MODを導入する。
+2. TaCZ 1.1.8-hotfix2と1.2.0-hotfix2を一つずつ検証する。各版に対応するアドオンとガンパックの依存MODを使用する。
 3. Minecraft終了後、旧PiP JARをmods外へバックアップし、新JARをmodsへ置く。重複させない。
-4. Mods画面でTaCZ Enhanced PiP Scopes、バージョン0.1.1、作者shumoiを確認する。
+4. Mods画面でTaCZ Enhanced PiP Scopes、バージョン0.1.2、作者shumoiを確認する。
 
 設定は `config/tacz_pip_scope-client.toml`。Configuredがあれば設定画面から編集可能です。まず最小構成、その後シェーダー・軽量化MODとの組み合わせを確認します。
 

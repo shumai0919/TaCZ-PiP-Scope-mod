@@ -9,17 +9,26 @@ import org.spongepowered.asm.service.MixinService;
 
 public final class PipMixinPlugin implements IMixinConfigPlugin {
     private static DhAbi.Kind dh = DhAbi.Kind.NONE;
-    private static boolean embeddium, oculus;
+    private static boolean embeddium, oculus, buffered;
     public static boolean embeddiumReady() { return embeddium; }
     public static boolean oculusReady() { return oculus; }
     public static DhAbi.Kind dhKind() { return dh; }
     @Override public void onLoad(String mixinPackage) {
         DhAbi.Classes classes = name -> MixinService.getService().getBytecodeProvider().getClassNode(name);
+        try {
+            buffered = classes.read("com.tacz.guns.client.model.BedrockAttachmentModel").methods.stream()
+                    .anyMatch(m -> m.name.equals("renderOcularAndDivision")
+                            && m.desc.endsWith("Lnet/minecraft/client/renderer/MultiBufferSource;)V"));
+        } catch (Exception | LinkageError absent) {
+            buffered = false;
+        }
         dh = DhAbi.detect(classes);
         embeddium = RendererAbi.embeddium(classes);
         oculus = embeddium && RendererAbi.oculus(classes);
     }
     @Override public boolean shouldApplyMixin(String target, String mixin) {
+        if (mixin.endsWith(".LegacyPartInvoker")) return !buffered;
+        if (mixin.endsWith(".BufferedPartInvoker") || mixin.endsWith(".BufferedModelInvoker")) return buffered;
         if (mixin.endsWith(".EmbeddiumWorldRendererMixin")) return embeddium;
         if (mixin.contains(".mixin.Oculus") || mixin.endsWith(".ShaderWorldStartMixin")) return oculus;
         if (mixin.endsWith(".DhScopeBuffersMixin")) return dh == DhAbi.Kind.LEGACY;

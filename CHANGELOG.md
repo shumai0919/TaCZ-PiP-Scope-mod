@@ -1,6 +1,14 @@
 # 変更履歴
 
+## 0.1.2
+
+- TaCZ 1.2.0-hotfix2で銃の描画処理に接続できず、起動時にエラーが発生する問題に対応しました。
+- TaCZの描画方式に合わせて、銃本体とレティクルの描画処理を切り替えます。TaCZ 1.1.8-hotfix2向けの処理も維持しています。
+- 必須MODや設定の変更はありません。更新時は旧版のPiP JARを外してから新版を導入してください。
+
 ## 0.1.1
+
+[0.1.1 配布ページ（CurseForge）](https://www.curseforge.com/minecraft/mc-mods/tacz-enhanced-pip-scopes/files/10709674) · [0.1.1 ソースコード（GitHub Release）](https://github.com/shumai0919/TaCZ-PiP-Scope-mod/releases/tag/v0.1.1)
 
 Minecraft 1.20.1用のクライアント更新です。必須環境はForge 47.4.10以上、Java 17、TaCZ 1.1.8-hotfix2以上で、0.1.0から変更はありません。
 
