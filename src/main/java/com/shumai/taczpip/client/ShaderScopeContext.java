@@ -3,7 +3,7 @@ package com.shumai.taczpip.client;
 import java.lang.reflect.*;
 import java.util.*;
 
-/** Optional Oculus 1.8.0 bridge. No Oculus types occur in linked signatures. */
+/** Optional Oculus bridge. No Oculus types occur in linked signatures. */
 public final class ShaderScopeContext implements AutoCloseable {
     private static Field managerField;
     private static Object owner, scopeManager;

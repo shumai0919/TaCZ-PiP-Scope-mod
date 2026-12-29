@@ -5,7 +5,6 @@ import com.shumai.taczpip.PrototypeConfig;
 import com.shumai.taczpip.client.OpticsPolicy;
 import com.shumai.taczpip.client.ScopeFramebufferPrototype;
 import com.shumai.taczpip.client.ScopeLensComposite;
-import com.shumai.taczpip.client.LensDepthReset;
 import com.shumai.taczpip.client.RenderMetrics;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.BedrockAnimatedModel;
@@ -55,6 +54,7 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
             }));
             return;
         }
+        if (context.firstPerson()) ScopeLensComposite.restoreHybridGlass();
         if (context.firstPerson() && !PrototypeConfig.DEBUG_LENS_MASK.get() && PrototypeConfig.SHOW_GUN.get() && PrototypeConfig.LENS.get()
                 && OpticsPolicy.isSupportedScopeActive() && ScopeFramebufferPrototype.hasLensFrame()
                 && ScopeLensComposite.hasComposite() && OpticsPolicy.isOpticalViewSelected()) {
@@ -70,7 +70,7 @@ public abstract class BedrockGunModelMixin extends BedrockAnimatedModel {
                 RenderSystem.stencilFunc(GL11.GL_LESS, 127, 0xff);
                 // The attachment was drawn with the unzoomed hand projection.
                 // Its depth cannot occlude a body rendered with a different projection.
-                com.shumai.taczpip.client.ScopeGunResolution.render(
+                com.shumai.taczpip.client.ScopeGunResolution.render(zoom,
                         () -> com.shumai.taczpip.client.VertexReuseContext.inner(
                                 () -> com.shumai.taczpip.client.GunDrawProfile.draw(
                                         () -> super.render(pose, context, type, light, overlay))));

@@ -1,20 +1,23 @@
 #version 150
 uniform sampler2D Sampler0;
 uniform vec2 GunBlurStep;
+uniform float GunLod;
+uniform float GunOpacity;
 in vec2 texCoord0;
 out vec4 fragColor;
 void main() {
-    fragColor = texture(Sampler0, texCoord0);
-    if (GunBlurStep.x > 0.0 || GunBlurStep.y > 0.0) {
-        // The existing layer uses premultiplied-alpha blending. Filter RGBA
-        // together, never unpremultiply or discard transparent neighbors.
-        vec2 inset=0.5/vec2(textureSize(Sampler0,0));
-        vec4 sum=fragColor*0.4;
-        for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) {
-            if(x==0 && y==0) continue;
-            sum+=texture(Sampler0,clamp(texCoord0+vec2(x,y)*GunBlurStep,inset,1.0-inset))*0.075;
+    if (GunBlurStep.x > 0.0) {
+        // Binomial kernel over prefiltered, premultiplied RGBA.
+        const float weights[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
+        vec4 sum = vec4(0.0);
+        for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
+            vec2 uv = texCoord0 + vec2(x, y) * GunBlurStep;
+            sum += textureLod(Sampler0, clamp(uv, 0.0, 1.0), GunLod) * weights[x+2] * weights[y+2];
         }
-        fragColor=sum;
+        fragColor = sum / 256.0;
+    } else {
+        fragColor = textureLod(Sampler0, texCoord0, 0.0);
     }
+    fragColor *= GunOpacity;
     if (fragColor.a <= 0.0) discard;
 }

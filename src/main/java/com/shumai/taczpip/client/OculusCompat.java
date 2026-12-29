@@ -3,6 +3,8 @@ package com.shumai.taczpip.client;
 import com.mojang.logging.LogUtils;
 import java.lang.reflect.Method;
 import net.minecraftforge.fml.ModList;
+import com.shumai.taczpip.compat.PipMixinPlugin;
+import com.shumai.taczpip.compat.RendererAbi;
 
 /** Version-gated optional API bridge for the isolated shader scope path. */
 public final class OculusCompat {
@@ -14,8 +16,8 @@ public final class OculusCompat {
     private OculusCompat() {}
 
     public static boolean supportedVersion() {
-        return ModList.get().getModContainerById("oculus")
-                .map(mod -> "1.8.0".equals(mod.getModInfo().getVersion().toString()))
+        return PipMixinPlugin.oculusReady() && ModList.get().getModContainerById("oculus")
+                .map(mod -> RendererAbi.oculusVersion(mod.getModInfo().getVersion().toString()))
                 .orElse(false);
     }
 

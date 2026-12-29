@@ -112,7 +112,7 @@ public final class PrototypeConfig {
         // Focus and non-ADS. Preserve existing config paths and saved values.
         GUN_FOCUS_BLUR = builder.translation("tacz_pip_scope.config.gunFocusBlur").define("gunFocusBlur", true);
         GUN_BLUR_STRENGTH = builder.comment("Inner gun layer focus softness; zero preserves the sharp path.")
-                .translation("tacz_pip_scope.config.gunBlurStrength").defineInRange("gunBlurStrength", 0.2, 0.0, 1.0);
+                .translation("tacz_pip_scope.config.gunBlurStrength").defineInRange("gunBlurStrength", 0.05, 0.0, 1.0);
         IDLE_GLASS = builder.translation("tacz_pip_scope.config.idleGlass").define("idleGlass", true);
         IDLE_GLASS_STRENGTH = builder.comment("Non-ADS glass highlight strength; zero disables it.")
                 .translation("tacz_pip_scope.config.idleGlassStrength").defineInRange("idleGlassStrength", 0.25, 0.0, 1.0);

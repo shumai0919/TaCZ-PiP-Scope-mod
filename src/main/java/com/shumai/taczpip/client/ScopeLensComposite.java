@@ -20,7 +20,8 @@ public final class ScopeLensComposite {
             new net.minecraft.resources.ResourceLocation("tacz_pip_scope","textures/effect/lens_surface_wiped.png"),
             new net.minecraft.resources.ResourceLocation("tacz_pip_scope","textures/effect/lens_surface_smudged.png")
     };
-    public static void setAimingProgress(float progress) { aimingProgress=Float.isFinite(progress)?Math.max(0,Math.min(1,progress)):1; }
+    public static void setAimingProgress(float progress) { aimingProgress=Float.isFinite(progress)?Math.max(0,Math.min(1,progress)):0; }
+    static float aimingProgress() { return aimingProgress; }
     static float[] shadowPlanes(int i,int width,int height) {
         return i<lensBounds.length && i<eyes.length
                 ? PupilShape.eyePlanes(lensBounds[i],eyes[i].visibility(),width,height,eyes[i].shiftX(),eyes[i].shiftY()) : new float[0];
@@ -37,7 +38,7 @@ public final class ScopeLensComposite {
 
     public static void clearReticle() {
         reticle = null; lastOpticalIndices = new int[0]; lensBounds = new LensBounds[0];
-        eyes = new EyeBoxState[0]; aimingProgress=1; ShaderLensLate.reset();
+        eyes = new EyeBoxState[0]; aimingProgress=0; ShaderLensLate.reset();
     }
     public static void setReticle(Runnable render) { reticle = render; }
     public static boolean hasComposite() { return reticle != null; }
@@ -50,6 +51,18 @@ public final class ScopeLensComposite {
     }
 
     public static void draw(int[] opticalIndices) {
+        draw(opticalIndices, false);
+    }
+
+    public static void restoreHybridGlass() {
+        // TaCZ's hybrid body test also admits the unpromoted optical indices.
+        // The late shader pass already covers them after the normal body draw.
+        if (hasComposite() && !ShaderLensLate.isDrawing()
+                && GL11.glGetInteger(GL11.GL_STENCIL_FUNC) == GL11.GL_GREATER)
+            draw(lastOpticalIndices, true);
+    }
+
+    private static void draw(int[] opticalIndices, boolean coverOnly) {
         var target = ScopeFramebufferPrototype.lensTarget();
         if (!OpticsPolicy.isOpticalViewSelected()) target = null;
         var mc = Minecraft.getInstance();
@@ -115,6 +128,7 @@ public final class ScopeLensComposite {
                 RenderSystem.stencilFunc(GL11.GL_EQUAL, lastOpticalIndices[i], 0xff);
                 drawQuad();
             }
+            if (coverOnly) return;
             ScopeImageShader.get().safeGetUniform("IdleGlass").set(0f);
             ScopeImageShader.get().safeGetUniform("LensReady").set(target == null ? 0f : 1f);
             ScopeImageShader.get().safeGetUniform("ViewportSize").set((float)mc.getWindow().getWidth(), (float)mc.getWindow().getHeight());

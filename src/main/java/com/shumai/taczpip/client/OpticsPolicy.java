@@ -74,6 +74,7 @@ public final class OpticsPolicy {
         // This affects rendering only, never the NBT zoom or PiP magnification.
         return TimelessAPI.getClientAttachmentIndex(id).map(index -> ModelViewRules.stage(
                 original, index.isSight(), index.getViews(),
-                index.getZoom() == null ? 0 : index.getZoom().length)).orElse(original);
+                index.getZoom() == null ? 0 : index.getZoom().length,
+                index.getAttachmentModel()::getScopeViewPath)).orElse(original);
     }
 }

@@ -114,7 +114,7 @@ public final class ScopeFramebufferPrototype {
         }
         if (!compatibleRenderer()) {
             if (!warned) {
-                LogUtils.getLogger().warn("[TaCZ Enhanced PiP Scopes] Unsupported renderer combination. Requires Fast/Fancy, Embeddium 0.3.31, Oculus 1.8.0, DH 2.2.1-a or compatible 3.3.0+ when installed; AcceleratedRendering remains unsupported.");
+                LogUtils.getLogger().warn("[TaCZ Enhanced PiP Scopes] Unsupported renderer combination. Use Fast/Fancy and compatible builds of optional renderers (Embeddium 0.3.20–25 or 0.3.27–31, Oculus 1.7.0 or 1.8.0, DH 2.2.1-a or compatible 3.3.0+). AcceleratedRendering remains unsupported.");
                 warned = true;
             }
             resetZoom();

@@ -13,20 +13,24 @@ public final class ScopeGunResolution {
     private static TextureTarget gunTarget;
     private ScopeGunResolution() {}
 
-    public static void render(Runnable gun) {
+    public static void render(float zoom, Runnable gun) {
+        float strength = PrototypeConfig.LENS_EFFECTS.get() && PrototypeConfig.GUN_FOCUS_BLUR.get()
+                ? PrototypeConfig.GUN_BLUR_STRENGTH.get().floatValue() : 0f;
+        var focus = VisualEffectRules.gunFocus(ScopeLensComposite.aimingProgress(), zoom, strength);
+        if (focus.opacity() <= 0 || !GL11.glIsEnabled(GL11.GL_STENCIL_TEST)) return;
         var lens = ScopeFramebufferPrototype.lensTarget();
         var mc = Minecraft.getInstance();
         var main = mc.getMainRenderTarget();
         var shader = ScopeImageShader.gunComposite();
-        float blur=PrototypeConfig.LENS_EFFECTS.get()&&PrototypeConfig.GUN_FOCUS_BLUR.get()
-                ? PrototypeConfig.GUN_BLUR_STRENGTH.get().floatValue() : 0f;
-        if (lens == null || shader == null || (blur<=0 && lens.width == main.width && lens.height == main.height)) {
+        if (lens == null) return;
+        if (focus.radius1080() == 0 && focus.opacity() == 1 && lens.width == main.width && lens.height == main.height) {
             long depthStart = RenderMetrics.begin();
             try { LensDepthReset.clear(); }
             finally { RenderMetrics.end(RenderMetrics.BODY_DEPTH, depthStart); }
             gun.run();
             return;
         }
+        if (shader == null) return;
         int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4]; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
@@ -73,8 +77,13 @@ public final class ScopeGunResolution {
             RenderSystem.setProjectionMatrix(new Matrix4f(), sorting);
             RenderSystem.setShader(() -> shader);
             RenderSystem.setShaderTexture(0, gunTarget.getColorTextureId());
-            float radius=blur*12f*main.height/1080f;
-            shader.safeGetUniform("GunBlurStep").set(radius/main.width,radius/main.height);
+            float step = focus.radius1080() * main.height / 2160f;
+            float texels = step * gunTarget.height / main.height;
+            float lod = texels > 1 ? (float)(Math.log(texels) / Math.log(2)) : 0;
+            if (lod > 0) prepareBlurLevels((int)Math.ceil(lod));
+            shader.safeGetUniform("GunBlurStep").set(step/main.width, step/main.height);
+            shader.safeGetUniform("GunLod").set(lod);
+            shader.safeGetUniform("GunOpacity").set(focus.opacity());
             RenderSystem.enableBlend();
             var buffer = Tesselator.getInstance().getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
@@ -101,6 +110,21 @@ public final class ScopeGunResolution {
             modelView.popPose(); RenderSystem.applyModelViewMatrix();
         }
     }
+    // Average the transparent gun layer before sampling widely spaced taps.
+    // Only build levels actually needed for this zoom and PiP resolution.
+    private static void prepareBlurLevels(int levels) {
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, gunTarget.getColorTextureId());
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, levels);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LOD, levels);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
+            GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
+        }
+    }
+
     public static void release() {
         if (gunTarget != null) { gunTarget.destroyBuffers(); gunTarget = null; }
     }
