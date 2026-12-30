@@ -12,6 +12,9 @@ import net.minecraft.client.Minecraft;
 /** Data-driven classification for built-in and gun-pack optics. */
 public final class OpticsPolicy {
     private OpticsPolicy() {}
+    public static boolean suppressAdsZoom() {
+        return PrototypeConfig.LENS.get() && isSupportedScopeActive() && isOpticalViewSelected();
+    }
     public static net.minecraft.resources.ResourceLocation scopeTexture(Object model) {
         if (!isLocalGun()) return null;
         var stack = KeepingItemRenderer.getRenderer().getCurrentItem();

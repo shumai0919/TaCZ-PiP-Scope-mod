@@ -84,6 +84,37 @@ public class TaczCompatibilityTest {
                 }
                 boolean buffered=classes.get(ROOT+"client/model/BedrockAttachmentModel").methods.stream()
                         .anyMatch(m->m.name.equals("renderOcularAndDivision")&&m.desc.endsWith(BUFFER+")V"));
+                var camera = classes.get(ROOT+"client/event/CameraSetupEvent");
+                int interpolations = 0;
+                for (var method : camera.methods) {
+                    if (!method.name.equals("applyGunModelFovModifying")) continue;
+                    for (var i : method.instructions)
+                        if (i instanceof MethodInsnNode call && call.owner.equals("net/minecraft/util/Mth")
+                                && call.name.equals("m_14179_") && call.desc.equals("(FFF)F")) interpolations++;
+                }
+                if (interpolations < 1 || interpolations > 2)
+                    errors.add("Unexpected ADS model FOV interpolation count: "+interpolations);
+                int positions = 0, depthWrites = 0, handProgressCalls = 0;
+                for (var method : classes.get(ROOT+"client/event/FirstPersonRenderGunEvent").methods) {
+                    if (method.name.equals("applyFirstPersonGunTransform")) {
+                        for (var i : method.instructions) if (i instanceof MethodInsnNode call
+                                && call.owner.equals(ROOT+"client/event/FirstPersonRenderGunEvent")
+                                && call.name.equals("applyGunMovements")
+                                && call.desc.equals("(L"+ROOT+"client/model/BedrockGunModel;FF)V")) handProgressCalls++;
+                    }
+                    if (!method.name.equals("applyFirstPersonPositioningTransform")) continue;
+                    for (var i : method.instructions) if (i instanceof MethodInsnNode call) {
+                        if (call.owner.equals(ROOT+"util/math/MathUtil") && call.name.equals("applyMatrixLerp")
+                                && call.desc.equals("(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;F)V")) positions++;
+                        if (call.owner.equals("org/joml/Matrix4f") && call.name.equals("m32")
+                                && call.desc.equals("(F)Lorg/joml/Matrix4f;")) {
+                            if (positions != 3) errors.add("Unexpected depth curve order");
+                            depthWrites++;
+                        }
+                    }
+                }
+                if (handProgressCalls != 1) errors.add("Unexpected ADS hand progress hook count");
+                if (positions != 5 || depthWrites != (buffered ? 1 : 0)) errors.add("Unexpected ADS positioning layout");
                 hooks(pip,"BedrockGunModelMixin","BedrockGunModel",buffered);
                 hooks(pip,"BedrockAttachmentModelMixin","BedrockAttachmentModel",buffered);
                 hooks(pip,buffered?"BufferedPartInvoker":"LegacyPartInvoker","BedrockAttachmentModel",buffered);

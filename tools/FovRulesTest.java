@@ -7,7 +7,14 @@ public final class FovRulesTest {
                     (flags & 4) != 0, (flags & 8) != 0);
             if (actual != (flags == 15)) throw new AssertionError("FOV flags " + flags);
         }
-        // No held-item parameter: gun -> empty -> gun cannot switch this route.
+        for (float base : new float[]{60, 70}) {
+            for (float ads : new float[]{10, 30, 40, 55, 60, 70, 75}) {
+                if (FovRules.modelFov(false, base, ads) != ads
+                        || FovRules.modelFov(true, base, ads) != Math.max(base, ads))
+                    throw new AssertionError("ADS endpoints");
+            }
+        }
+        System.out.println("ADS model FOV: PiP and native cases passed");
         System.out.println("FovRules: all 16 configurations passed");
     }
 }

@@ -118,8 +118,9 @@ public abstract class BedrockAttachmentModelMixin implements OpticalModel {
                                     int light, int overlay, boolean selective, MultiBufferSource buffers, CallbackInfo ci) {
         if (isScope() && taczpip$hasOpticalLens() && ScopeLensComposite.available()) {
             var mc = net.minecraft.client.Minecraft.getInstance();
-            float progress = com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
-                    .getClientAimingProgress(mc.getFrameTime());
+            float progress = com.shumai.taczpip.client.ScopeFramebufferPrototype.handProgress(
+                    com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
+                            .getClientAimingProgress(mc.getFrameTime()));
             int[] indices = LensStencilRules.indices(selective, isScopeOcular, ocularNodePaths.size());
             var eyes = new com.shumai.taczpip.client.EyeBoxState[indices.length];
             var bounds = new com.shumai.taczpip.client.LensBounds[indices.length];

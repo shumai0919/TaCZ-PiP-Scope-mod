@@ -37,6 +37,15 @@ public final class ScopeFramebufferPrototype {
     static Matrix4f lensProjection() { return lensProjection; }
     private static final ZoomTransition ZOOM_TRANSITION = new ZoomTransition();
     private static String zoomContext;
+    private static float handProgress = Float.NaN;
+
+    public static void recordHandProgress(float progress) {
+        if (!rendering && Float.isFinite(progress)) handProgress = Math.max(0, Math.min(1, progress));
+    }
+
+    public static float handProgress(float fallback) {
+        return Float.isFinite(handProgress) ? handProgress : fallback;
+    }
     private static boolean cached;
     private static long lastWorldTime;
     private static String cacheSettings;
@@ -146,6 +155,8 @@ public final class ScopeFramebufferPrototype {
                                     net.minecraft.client.Camera camera, Matrix4f worldProjection) {
         ready = false;
         ScopeLensComposite.clearReticle();
+        float previousHand = handProgress;
+        handProgress = Float.NaN;
         Minecraft mc = Minecraft.getInstance();
         boolean force = !net.minecraftforge.fml.loading.FMLEnvironment.production && Boolean.getBoolean("taczpip.shaderWorldChecks")
                 && !Boolean.getBoolean("taczpip.shaderAdsChecks");
@@ -166,7 +177,7 @@ public final class ScopeFramebufferPrototype {
         }
         float progress = force ? 1 : IClientPlayerGunOperator.fromLocalPlayer(mc.player)
                 .getClientAimingProgress(partialTick);
-        if (!Float.isFinite(progress) || progress < 0.01f) {
+        if (!Float.isFinite(progress) || (progress < 0.01f && !(previousHand >= 0.01f))) {
             resetZoom();
             return;
         }
@@ -181,6 +192,7 @@ public final class ScopeFramebufferPrototype {
                 + ":" + gun.getAttachmentId(stack, AttachmentType.SCOPE)
                 + ":" + gun.getBuiltInAttachmentId(stack, AttachmentType.SCOPE);
         if (!context.equals(zoomContext)) {
+            if (progress < 0.01f) { resetZoom(); return; }
             ZOOM_TRANSITION.reset();
             cached = false;
             zoomContext = context;
@@ -217,7 +229,8 @@ public final class ScopeFramebufferPrototype {
             return;
         }
         cached = false;
-        magnification = (float) (1 + (smoothZoom - 1) * Math.min(1, progress));
+        // Moving away from the eyepiece limits the visible area, not optical power.
+        magnification = (float) smoothZoom;
         lensProjection.set(worldProjection);
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
@@ -322,6 +335,7 @@ public final class ScopeFramebufferPrototype {
     }
 
     private static void resetZoom() {
+        handProgress = Float.NaN;
         DhTemporalState.invalidate();
         invalidateFrame();
         ZOOM_TRANSITION.reset();
