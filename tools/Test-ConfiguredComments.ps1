@@ -16,5 +16,5 @@ foreach ($entry in [regex]::Matches($source, '(?s)\b(\w+)\s*=\s*builder\.((?:"[^
     if ($suffix -ne "`nRange: 0.0 ~ 0.6") { throw 'Incorrect range suffix' }
     $count++
 }
-if ($count -ne 22) { throw "Expected twenty-two numeric settings, found $count" }
+if ($count -ne 23) { throw "Expected 23 numeric settings, found $count" }
 Write-Output "Configured comment regression: old failure reproduced; all $count numeric definitions passed. (Static check, not GUI test.)"

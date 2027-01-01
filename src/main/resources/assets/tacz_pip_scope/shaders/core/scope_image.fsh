@@ -1,12 +1,24 @@
 #version 150
 uniform sampler2D Sampler0;
+uniform sampler2D Sampler2;
+uniform float ThermalMode;
 uniform vec2 WorldScale;
 
 vec4 sampleWorld(vec2 uv) {
     vec2 coord = (uv - 0.5) * WorldScale + 0.5;
     if (any(lessThan(coord, vec2(0.0))) || any(greaterThan(coord, vec2(1.0)))) return vec4(0.0);
     vec2 border = 0.5 / vec2(textureSize(Sampler0, 0));
-    return texture(Sampler0, clamp(coord, border, 1.0 - border));
+    coord = clamp(coord, border, 1.0 - border);
+    vec4 scene = texture(Sampler0, coord);
+    if (ThermalMode < 0.5) return scene;
+    float light = dot(scene.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float heat = 0.05 + 0.26 * light + 0.69 * texture(Sampler2, coord).r;
+    if (ThermalMode < 1.5) return vec4(vec3(heat), 1.0);
+    if (ThermalMode < 2.5) return vec4(vec3(1.0 - heat), 1.0);
+    vec3 iron = mix(vec3(0.03, 0.0, 0.12), vec3(0.39, 0.02, 0.52), smoothstep(0.0, 0.32, heat));
+    iron = mix(iron, vec3(1.0, 0.18, 0.01), smoothstep(0.32, 0.74, heat));
+    iron = mix(iron, vec3(1.0, 0.87, 0.12), smoothstep(0.74, 0.90, heat));
+    return vec4(mix(iron, vec3(1.0), smoothstep(0.90, 1.0, heat)), 1.0);
 }
 uniform sampler2D Sampler1;
 uniform float EdgeRefraction;

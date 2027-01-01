@@ -22,11 +22,11 @@ public class ConfigMigrationTest {
                 default -> {
                     layout.set(prefix + key, true);
                     String old = key.equals("lensQuality") || prefix.equals("performance.") ? "performance." + key : key;
-                    paths.put(old, prefix + key);
+                    if (!key.equals("fitSmallScopes") && !key.equals("minLensHeight")) paths.put(old, prefix + key);
                 }
             }
         }
-        if (paths.size() != 49 || !"lensQuality".equals(paths.get("performance.lensQuality"))) throw new AssertionError(paths);
+        if (paths.size() != 48 || !"lensQuality".equals(paths.get("performance.lensQuality"))) throw new AssertionError(paths);
         Path file = Files.createTempDirectory(Path.of("work"), "config-test").resolve("client.toml");
         Files.copy(Path.of(args[0]), file);
         String original = Files.readString(file);
@@ -34,6 +34,7 @@ public class ConfigMigrationTest {
         ConfigMigration.upgrade(file, layout);
         String migrated = Files.readString(file);
         var after = new TomlParser().parse(migrated);
+        if (after.contains("lockOpticalModelView")) throw new AssertionError("Obsolete lock setting");
         for (var entry : paths.entrySet()) {
             String old = entry.getKey(), dest = entry.getValue();
             if (!before.contains(old) || !Objects.equals(before.get(old), after.get(dest))
@@ -45,6 +46,18 @@ public class ConfigMigrationTest {
         Files.writeString(file, "lensQuality = 'HIGH'\n[performance]\nlensQuality = 'LOW'\n");
         ConfigMigration.upgrade(file, layout);
         if (!"HIGH".equals(new TomlParser().parse(Files.readString(file)).get("lensQuality"))) throw new AssertionError();
+        Files.writeString(file, "lockOpticalModelView=false\nzoomTransitionSeconds=0.31\n[debug]\nfitSmallScopes=false\nminLensHeight=24\n");
+        ConfigMigration.upgrade(file, layout);
+        var preview = new TomlParser().parse(Files.readString(file));
+        if (preview.contains("debug") || preview.contains("lockOpticalModelView")
+                || !Boolean.FALSE.equals(preview.get("ads.fitSmallScopes"))
+                || !Integer.valueOf(24).equals(preview.get("ads.minLensHeight"))
+                || !Double.valueOf(.31).equals(preview.get("ads.zoomTransitionSeconds"))) throw new AssertionError(preview);
+        Files.writeString(file, "[debug]\nfitSmallScopes=false\nminLensHeight=24\n[ads]\nfitSmallScopes=true\nminLensHeight=19\n");
+        ConfigMigration.upgrade(file, layout);
+        var mixed = new TomlParser().parse(Files.readString(file));
+        if (mixed.contains("debug") || !Boolean.TRUE.equals(mixed.get("ads.fitSmallScopes"))
+                || !Integer.valueOf(19).equals(mixed.get("ads.minLensHeight"))) throw new AssertionError(mixed);
         System.out.println("PASS: " + paths.size() + " settings, backup, repeat startup, new key precedence");
     }
 }

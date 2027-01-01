@@ -31,6 +31,7 @@ public final class PipMixinPlugin implements IMixinConfigPlugin {
         // Intercept only the implementation to avoid nested capture scopes.
         if (mixin.endsWith(".BedrockModelVertexReuseMixin")) return !buffered;
         if (mixin.endsWith(".BufferedModelVertexReuseMixin")) return buffered;
+        if (mixin.endsWith(".ScopeTextBufferMixin")) return buffered;
         if (mixin.endsWith(".LegacyPartInvoker")) return !buffered;
         if (mixin.endsWith(".BufferedPartInvoker") || mixin.endsWith(".BufferedModelInvoker")) return buffered;
         if (mixin.endsWith(".EmbeddiumWorldRendererMixin")) return embeddium;

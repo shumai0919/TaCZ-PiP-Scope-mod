@@ -29,7 +29,10 @@ public abstract class CameraSetupEventMixin {
     @ModifyArg(method = "applyGunModelFovModifying", index = 2, require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;m_14179_(FFF)F"))
     private static float taczpip$pipModelFov(float progress, float base, float ads) {
-        return FovRules.modelFov(OpticsPolicy.suppressAdsZoom(), base, ads);
+        boolean optical = OpticsPolicy.suppressAdsZoom();
+        float endpoint = FovRules.modelFov(optical, base, ads);
+        return optical && PrototypeConfig.FIT_SMALL_SCOPES.get()
+                ? com.shumai.taczpip.client.ScopeSizeController.endpoint(endpoint) : endpoint;
     }
     @Group(name = "pipModelFov", min = 1, max = 2)
     @ModifyArg(method = "applyGunModelFovModifying", index = 2, require = 0,

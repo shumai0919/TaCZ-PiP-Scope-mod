@@ -8,6 +8,14 @@ public final class FovRulesTest {
             if (actual != (flags == 15)) throw new AssertionError("FOV flags " + flags);
         }
         for (float base : new float[]{60, 70}) {
+            float tangent = (float)Math.tan(Math.toRadians(base) / 2);
+            for (float size : new float[]{.04f, .09f, .14f, .18f, .32f}) {
+                float fitted = FovRules.fitLens(base, size * tangent, 18);
+                double actual = size * tangent / Math.tan(Math.toRadians(fitted) / 2);
+                double expected = Math.max(size, Math.min(.18, size * 2));
+                if (Math.abs(actual - expected) > .00001) throw new AssertionError("Lens height " + size);
+            }
+            if (FovRules.fitLens(base, Float.NaN, 18) != base) throw new AssertionError("Invalid lens");
             for (float ads : new float[]{10, 30, 40, 55, 60, 70, 75}) {
                 if (FovRules.modelFov(false, base, ads) != ads
                         || FovRules.modelFov(true, base, ads) != Math.max(base, ads))

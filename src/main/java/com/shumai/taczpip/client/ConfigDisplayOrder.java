@@ -7,8 +7,8 @@ import net.minecraft.client.resources.language.I18n;
 public final class ConfigDisplayOrder {
     private ConfigDisplayOrder() {}
     public static final List<String> KEYS=List.of(
-        "enableLensComposite","enableWorldFovPrototype","lensEffects","lensQuality","zoomTransitionSeconds","lockOpticalModelView",
-        "optics","light","surface","weaponView","performance",
+        "enableLensComposite","enableWorldFovPrototype","lensEffects","lensQuality","ads","zoomTransitionSeconds",
+        "optics","light","surface","weaponView","performance","fitSmallScopes","minLensHeight",
         "lensDistortion","distortionStrength","edgeRefraction","edgeRefractionStrength","chromaticAberration","chromaticStrength",
         "lensVignette","vignetteStrength","peripheralBlur","peripheralBlurStrength","eyeboxEffect","maskEdgeSoftness",
         "lensCoating","coatingStrength","lensReflection","reflectionStrength","lensHaze","hazeStrength","lensGhost","ghostStrength",

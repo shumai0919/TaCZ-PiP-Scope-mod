@@ -44,6 +44,15 @@ public class TaczCompatibilityTest {
                     check(c.name,(String)value(a,"value"),m.desc);
                     checked++;
                 }
+                if (a.desc.endsWith("/ModifyVariable;") && mixin.equals("ScopeTextBufferMixin")) {
+                    var selector = ((List<?>)value(a,"method")).get(0);
+                    var targetMethod = c.methods.stream().filter(t -> (t.name+t.desc).equals(selector)).findFirst().orElseThrow();
+                    if (!m.desc.equals("("+BUFFER+")"+BUFFER) ||
+                            ((targetMethod.access ^ m.access) & Opcodes.ACC_STATIC) != 0)
+                        errors.add("Text buffer handler signature");
+                    checked++;
+                    continue;
+                }
                 if (!a.desc.endsWith("/Inject;") || m.desc.contains(BUFFER)!=buffered) continue;
                 var selector = ((List<?>)value(a,"method")).get(0);
                 var at = (AnnotationNode)((List<?>)value(a,"at")).get(0);
@@ -120,6 +129,7 @@ public class TaczCompatibilityTest {
                 hooks(pip,buffered?"BufferedPartInvoker":"LegacyPartInvoker","BedrockAttachmentModel",buffered);
                 hooks(pip,buffered?"BufferedModelVertexReuseMixin":"BedrockModelVertexReuseMixin","bedrock/BedrockModel",buffered);
                 if(buffered) hooks(pip,"BufferedModelInvoker","bedrock/BedrockModel",true);
+                if(buffered) hooks(pip,"ScopeTextBufferMixin","functional/TextShowRender",true);
                 if(!errors.isEmpty()) throw new AssertionError(args[k]+": "+errors);
                 System.out.println("PASS "+args[k]+" buffered="+buffered);
             }

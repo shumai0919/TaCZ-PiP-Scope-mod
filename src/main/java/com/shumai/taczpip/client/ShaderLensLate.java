@@ -3,6 +3,8 @@ package com.shumai.taczpip.client;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -13,6 +15,30 @@ public final class ShaderLensLate {
     private static Runnable foreground;
     private static Matrix4f projection, modelView;
     private static boolean drawing;
+    private static MultiBufferSource.BufferSource overlay;
+    private static boolean replayingDisplays;
+
+    public static MultiBufferSource displayBuffer(MultiBufferSource original) {
+        return replayingDisplays ? overlayBuffers() : original;
+    }
+
+    public static void replayDisplays(Runnable draw) {
+        boolean previous = replayingDisplays;
+        replayingDisplays = true;
+        try {
+            draw.run();
+            if (overlay != null) overlay.endBatch();
+        } finally {
+            replayingDisplays = previous;
+        }
+    }
+
+    // TaCZ's TextShowRender captures the source at part traversal time.
+    // Oculus has already drained its hand buffers by finalizeLevelRendering.
+    public static MultiBufferSource.BufferSource overlayBuffers() {
+        if (overlay == null) overlay = MultiBufferSource.immediate(new BufferBuilder(65536));
+        return overlay;
+    }
     public static boolean isDrawing() { return drawing; }
     public static void reset() { foreground = null; }
 

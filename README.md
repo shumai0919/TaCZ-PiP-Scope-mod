@@ -1,6 +1,6 @@
 # TaCZ Enhanced PiP Scopes
 
-**0.1.2** · Minecraft 1.20.1 · Forge · クライアント用 · 作者 shumoi
+**0.1.3** · Minecraft 1.20.1 · Forge · クライアント用 · 作者 shumoi
 
 TaCZのスコープを覗くと、レンズの中だけが拡大されます。周囲の視野を保ったまま遠くの対象を狙えるPicture-in-Picture（PiP）方式です。レンズの開口はスコープの形に沿い、銃の動きや視線のずれに応じて縁に影がかかります。
 
@@ -12,13 +12,19 @@ Minecraft 1.20.1、Forge 47.4.10以上、Java 17、Timeless and Classics Zero（
 
 **TaCZ 1.2.0-hotfix2を使う場合は、PiPを0.1.2以上に更新してください。** TaCZ側の描画処理が変わったため、PiP 0.1.1との組み合わせでは起動時にエラーが発生します。TaCZ 1.1.8-hotfix2でも動作を確認しています。TaCZ Mesh Loaderを併用する場合、TaCZ 1.2.0-hotfix2の検証環境ではMesh Loaderを0.3.0に更新するとワールドを開けました。
 
-0.1.2では、対応スコープを構えたときに銃本体が手前に寄って大きく見える動きを抑えました。構えを解くときもレンズ内の倍率を保ち、銃の動きに合わせて見える範囲が狭くなります。
+0.1.3では、銃の描画に使う頂点データを再利用し、レンズに映らない部分の描画を省くことで、照準中の負荷を抑えます。PiP最大FPSを設定した場合の更新間隔も安定させました。0.1.2から更新する場合は、現在の解像度やレンズ効果の設定をそのまま使えます。
 
 1. Minecraftを終了し、クライアントの `mods` フォルダーから旧版や検証版のJARを外します。
 2. CurseForgeで対象バージョンのJARを選び、同じフォルダーに入れます。GitHubの「Source code」は開発用のソース一式です。
 3. 起動後、Mods画面で「TaCZ Enhanced PiP Scopes」とバージョンを確認します。
 
 **0.1.0から更新する場合**、初回起動時に旧設定を新しいカテゴリへ自動移行します。移行前のファイルは `config/tacz_pip_scope-client.toml.before-groups.bak` に保存されます。既に同名のバックアップがある場合は上書きしません。
+
+## ADS・スコープ表示
+
+同じ照準器で倍率を切り替えても構えは固定されます。複合照準器では別のサイトに切り替えられます。
+
+「小型スコープの自動拡大」は初期設定でオンです。レンズ内側の高さが画面の高さの18％に満たない場合、照準時に銃とスコープを一緒に最大2倍まで拡大します。周囲の視野と光学倍率は変わりません。目標サイズは10～35％の範囲で調整できます。
 
 ## レンズの見た目を変える
 
@@ -68,7 +74,7 @@ PiPではスコープ用にワールドを追加描画します。負荷が気�
 
 ## ビルドと検証
 
-Java 17で `./gradlew build`（Windowsでは `.\gradlew.bat build`）を実行します。成果物は `build/libs/tacz-enhanced-pip-scopes-0.1.2.jar`、MOD IDは `tacz_pip_scope` です。Gradleのビルドと実ゲームでの確認は別に行います。
+Java 17で `./gradlew build`（Windowsでは `.\gradlew.bat build`）を実行します。成果物は `build/libs/tacz-enhanced-pip-scopes-0.1.3.jar`、MOD IDは `tacz_pip_scope` です。Gradleのビルドと実ゲームでの確認は別に行います。
 
 [導入後の確認手順](TESTING.md) · [開発資料・素材の生成記録](docs/INDEX.md)
 

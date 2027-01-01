@@ -3,8 +3,9 @@
   "vertex": "minecraft:position_tex",
   "fragment": "tacz_pip_scope:scope_image",
   "attributes": ["Position", "UV0"],
-  "samplers": [{"name": "Sampler0"}, {"name": "Sampler1"}],
+  "samplers": [{"name": "Sampler0"}, {"name": "Sampler1"}, {"name": "Sampler2"}],
   "uniforms": [
+    {"name":"ThermalMode","type":"float","count":1,"values":[0]},
     {"name":"WorldScale","type":"float","count":2,"values":[1,1]},
     {"name":"EdgeRefraction","type":"float","count":1,"values":[0]},
     {"name":"Ghost","type":"float","count":1,"values":[0]},

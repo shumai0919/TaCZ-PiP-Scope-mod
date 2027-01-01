@@ -7,6 +7,15 @@ import org.joml.Vector4f;
 public final class OpticAlignment {
     private OpticAlignment() {}
 
+    /** Scale the display plane about its projected aim point, including off-center poses. */
+    public static Matrix4f fitDisplay(Matrix4f aligned, Vector4f aim, float scale) {
+        if (scale == 1f || !Float.isFinite(scale) || scale <= 0f) return aligned;
+        float x = aim == null ? -aligned.m20() : aim.x;
+        float y = aim == null ? -aligned.m21() : aim.y;
+        return new Matrix4f().translation(x * (1f - scale), y * (1f - scale), 0)
+                .scale(scale, scale, 1f).mul(aligned);
+    }
+
     public static Vector4f direction(Matrix4f view, Matrix4f world, float zoom) {
         // w=0 ignores sideways motion of the weapon. Only rotation changes aim.
         var ray = view.transform(new Vector4f(0, 0, -1, 0));

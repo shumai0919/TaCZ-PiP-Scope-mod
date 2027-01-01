@@ -30,6 +30,7 @@ public final class ScopeLensComposite {
     }
     public static void setLensBounds(LensBounds[] bounds) {
         lensBounds = bounds;
+        ScopeSizeController.observe(bounds, aimingProgress);
         ScopeFramebufferPrototype.checkCoverage(bounds, eyes);
     }
 
@@ -65,7 +66,7 @@ public final class ScopeLensComposite {
         return result;
     }
 
-    public static void drawAlignedReticle(int node, Runnable draw) {
+    public static void drawAlignedReticle(int node, net.minecraft.resources.ResourceLocation texture, Runnable draw) {
         int i = java.util.Arrays.binarySearch(lastOpticalIndices, node + 1);
         if (i < 0 || i >= lensBounds.length || !ScopeFramebufferPrototype.hasLensFrame()) {
             draw.run();
@@ -74,7 +75,14 @@ public final class ScopeLensComposite {
         var original = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         try {
-            RenderSystem.setProjectionMatrix(OpticAlignment.reticle(original, lensBounds[i], muzzleAim), sorting);
+            var aligned = OpticAlignment.reticle(original, lensBounds[i], muzzleAim);
+            // XL50's rectangular screen, border and text share the division plane.
+            // Its 222px opening spans only ~2/3 of the 332px ocular without TaCZ hand zoom.
+            if (texture != null && "tacz".equals(texture.getNamespace())
+                    && "textures/attachment/uv/scope_xl50.png".equals(texture.getPath())) {
+                aligned = OpticAlignment.fitDisplay(aligned, muzzleAim, 1.52f);
+            }
+            RenderSystem.setProjectionMatrix(aligned, sorting);
             draw.run();
         } finally {
             RenderSystem.setProjectionMatrix(original, sorting);
@@ -126,6 +134,7 @@ public final class ScopeLensComposite {
         var shader = RenderSystem.getShader();
         int texture = RenderSystem.getShaderTexture(0);
         int surfaceTexture = RenderSystem.getShaderTexture(1);
+        int previousMask = RenderSystem.getShaderTexture(2);
         float[] color = RenderSystem.getShaderColor().clone();
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
@@ -161,6 +170,9 @@ public final class ScopeLensComposite {
             ScopeImageShader.get().safeGetUniform("LensReady").set(target == null ? 0.0f : 1.0f);
             RenderSystem.setShaderColor(1, 1, 1, 1);
             RenderSystem.setShaderTexture(0, target == null ? 0 : target.getColorTextureId());
+            int thermal = target == null ? 0 : ScopeThermal.mode();
+            ScopeImageShader.get().safeGetUniform("ThermalMode").set((float)thermal);
+            RenderSystem.setShaderTexture(2, thermal == 0 ? 0 : ScopeThermal.texture());
             ScopeImageShader.get().safeGetUniform("PupilLimited").set(0f);
             // Cover the excluded optical area, including the late shader pass.
             // Do not draw a textured square or touch auxiliary dot-site indices.
@@ -274,6 +286,7 @@ public final class ScopeLensComposite {
             RenderSystem.stencilFunc(func, ref, mask);
             RenderSystem.setShaderTexture(0, texture);
             RenderSystem.setShaderTexture(1, surfaceTexture);
+            RenderSystem.setShaderTexture(2, previousMask);
             RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
             RenderSystem.setShader(() -> shader);
             RenderSystem.setProjectionMatrix(projection, sorting);

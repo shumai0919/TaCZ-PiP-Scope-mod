@@ -8,7 +8,8 @@ public final class PrototypeConfig {
     public static final ForgeConfigSpec.BooleanValue LENS;
     public static final java.util.function.Supplier<Boolean> FRAMEBUFFER = () -> PrototypeConfig.LENS.get();
     public static final ForgeConfigSpec.DoubleValue ZOOM_TRANSITION_SECONDS;
-    public static final ForgeConfigSpec.BooleanValue LOCK_MODEL_VIEW;
+    public static final ForgeConfigSpec.BooleanValue FIT_SMALL_SCOPES;
+    public static final ForgeConfigSpec.IntValue MIN_LENS_HEIGHT;
     public static final ForgeConfigSpec.BooleanValue SHOW_GUN;
     public static final ForgeConfigSpec.BooleanValue LENS_EFFECTS, LENS_DISTORTION, CHROMATIC_ABERRATION, LENS_VIGNETTE, EYEBOX_EFFECT;
     public static final ForgeConfigSpec.DoubleValue DISTORTION_STRENGTH, CHROMATIC_STRENGTH, VIGNETTE_STRENGTH;
@@ -46,18 +47,21 @@ public final class PrototypeConfig {
         LENS = builder.comment("Render and display the magnified scope view.")
                 .translation("tacz_pip_scope.config.enableLensComposite")
                 .define("enableLensComposite", true);
-        ZOOM_TRANSITION_SECONDS = builder.comment("Zoom transition duration in seconds; zero is instant.")
-                .translation("tacz_pip_scope.config.zoomTransitionSeconds")
-                .defineInRange("zoomTransitionSeconds", 0.20, 0.0, 1.0);
-        LOCK_MODEL_VIEW = builder.comment("Keep the aiming position stable when switching magnification.")
-                .translation("tacz_pip_scope.config.lockOpticalModelView")
-                .define("lockOpticalModelView", true);
         LENS_EFFECTS = builder.comment("Enable lens appearance effects.")
                 .translation("tacz_pip_scope.config.lensEffects").define("lensEffects", true);
 
         LENS_QUALITY = builder.comment("Lens effect preset. CUSTOM uses individual toggles. Presets preserve saved strengths.")
                 .translation("tacz_pip_scope.config.lensQuality").defineEnum("lensQuality", LensQuality.CUSTOM);
 
+        builder.translation("tacz_pip_scope.config.ads").push("ads");
+        ZOOM_TRANSITION_SECONDS = builder.comment("Zoom transition duration in seconds; zero is instant.")
+                .translation("tacz_pip_scope.config.zoomTransitionSeconds")
+                .defineInRange("zoomTransitionSeconds", 0.20, 0.0, 1.0);
+        FIT_SMALL_SCOPES = builder.comment("Enlarge small PiP optics with the weapon during ADS, up to 2x.")
+                .translation("tacz_pip_scope.config.fitSmallScopes").define("fitSmallScopes", true);
+        MIN_LENS_HEIGHT = builder.comment("Target minimum lens height as a percentage of screen height.")
+                .translation("tacz_pip_scope.config.minLensHeight").defineInRange("minLensHeight", 18, 10, 35);
+        builder.pop();
         builder.comment("Distortion, color and lens edges.").translation("tacz_pip_scope.config.optics").push("optics");
         LENS_DISTORTION = builder.translation("tacz_pip_scope.config.lensDistortion").define("lensDistortion", true);
         DISTORTION_STRENGTH = builder.comment("Lens distortion strength; high values can fold the image.")

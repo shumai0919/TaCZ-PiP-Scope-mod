@@ -20,7 +20,14 @@ public class OpticAlignmentTest {
             var eye = new EyeProjection(.5f+.5f*center.x/center.w,.5f+.5f*center.y/center.w,.2f,.7f,true,center.w);
             var lens = new LensBounds(.5f,.5f,.1f,.2f,new float[0],false,1,ray.x/ray.z,ray.y/ray.z,eye);
             var proj = OpticAlignment.reticle(hand,lens,aim);
+            var display = OpticAlignment.fitDisplay(proj, aim, 1.52f);
+            if (OpticAlignment.fitDisplay(proj, aim, 1f) != proj) throw new AssertionError();
             for(float depth:new float[]{.1f,1,10,100}) {
+                var point = view.transform(new Vector4f(.002f, .001f, -depth, 1));
+                var before = proj.transform(new Vector4f(point));
+                var after = display.transform(point);
+                near(after.x/after.w-aim.x, 1.52f*(before.x/before.w-aim.x));
+                near(after.y/after.w-aim.y, 1.52f*(before.y/before.w-aim.y));
                 var mark = proj.transform(view.transform(new Vector4f(0,0,-depth,1)));
                 near(mark.x/mark.w,aim.x);
                 near(mark.y/mark.w,aim.y);

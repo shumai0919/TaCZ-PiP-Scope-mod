@@ -68,7 +68,7 @@ public final class OpticsPolicy {
         }).orElse(false);
     }
     public static int modelViewStage(int original) {
-        if (!PrototypeConfig.LOCK_MODEL_VIEW.get() || !isSupportedScopeActive()) return original;
+        if (!isSupportedScopeActive()) return original;
         var stack = KeepingItemRenderer.getRenderer().getCurrentItem();
         var gun = IGun.getIGunOrNull(stack);
         var id = gun.getAttachmentId(stack, AttachmentType.SCOPE);

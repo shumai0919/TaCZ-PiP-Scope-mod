@@ -17,6 +17,14 @@ final class ConfigMigration {
             String original = Files.readString(path);
             CommentedConfig config = new TomlParser().parse(original);
             boolean changed = move(config, "performance.lensQuality", "lensQuality");
+            changed |= config.remove("lockOpticalModelView") != null;
+            changed |= move(config, "zoomTransitionSeconds", "ads.zoomTransitionSeconds");
+            changed |= move(config, "debug.fitSmallScopes", "ads.fitSmallScopes");
+            changed |= move(config, "debug.minLensHeight", "ads.minLensHeight");
+            if (config.get("debug") instanceof UnmodifiableConfig debug && debug.valueMap().isEmpty()) {
+                config.remove("debug");
+                changed = true;
+            }
             for (String group : new String[]{"optics", "light", "surface", "weaponView"}) {
                 UnmodifiableConfig section = layout.get(group);
                 for (String key : section.valueMap().keySet()) {

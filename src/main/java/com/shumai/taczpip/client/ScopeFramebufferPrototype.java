@@ -217,7 +217,8 @@ public final class ScopeFramebufferPrototype {
         int width = region.width(), height = region.height();
         distanceLimit = PipPerformanceRules.distanceLimit(PrototypeConfig.PIP_DISTANCE.get(),
                 mc.options.getEffectiveRenderDistance(), DhScopeContext.loaded());
-        String settings = main.width + ":" + main.height + ":" + width + ":" + height + ":" + shaderPass
+        int thermal = ScopeThermal.requested(gun, stack);
+        String settings = thermal + ":" + main.width + ":" + main.height + ":" + width + ":" + height + ":" + shaderPass
                 + ":" + fullWidth + ":" + fullHeight + ":" + distanceLimit + ":" + PrototypeConfig.PIP_SHADOWS.get()
                 + ":" + PrototypeConfig.PIP_MAX_FPS.get() + ":" + PrototypeConfig.PIP_ENTITIES.get()
                 + ":" + PrototypeConfig.PIP_BLOCK_ENTITIES.get() + ":" + PrototypeConfig.PIP_PARTICLES.get();
@@ -297,8 +298,10 @@ public final class ScopeFramebufferPrototype {
                     mc.levelRenderer.prepareCullFrustum(view, camera.getPosition(), culling);
                     ShaderScopeContext.refreshTerrain();
                 }
-                mc.levelRenderer.renderLevel(view, partialTick, frameStartTime, false,
-                        camera, mc.gameRenderer, mc.gameRenderer.lightTexture(), scopeProjection);
+                Matrix4f pipProjection = scopeProjection;
+                ScopeThermal.capture(thermal, width, height, () ->
+                        mc.levelRenderer.renderLevel(view, partialTick, frameStartTime, false,
+                                camera, mc.gameRenderer, mc.gameRenderer.lightTexture(), pipProjection));
             }
             ready = true;
             cached = true;
@@ -324,10 +327,12 @@ public final class ScopeFramebufferPrototype {
 
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+        ScopeSizeController.reset();
         ShaderScopeContext.release();
         try { DhScopeBuffers.releaseAll(); }
         finally { DhModernState.releaseAll(); }
         ScopeGunResolution.release();
+        ScopeThermal.release();
         ScopeLensComposite.clearReticle();
         resetZoom();
         ReticleRenderType.clearCache();
