@@ -47,7 +47,7 @@ public final class ScopeFramebufferPrototype {
         return Float.isFinite(handProgress) ? handProgress : fallback;
     }
     private static boolean cached;
-    private static long lastWorldTime;
+    private static final PipPerformanceRules.UpdateClock UPDATE_CLOCK = new PipPerformanceRules.UpdateClock();
     private static String cacheSettings;
     private static Object cacheLevel;
     private static PipPerformanceRules.Region region = PipPerformanceRules.region(1, 1, false);
@@ -128,6 +128,8 @@ public final class ScopeFramebufferPrototype {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent event) {
         if (rendering) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
+                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         if (OculusCompat.shadersActive()) return; // Prepared before Oculus draws the hands.
         // AFTER_LEVEL's pose stack is NOT the world view in Forge 1.20.1.
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
@@ -224,7 +226,7 @@ public final class ScopeFramebufferPrototype {
         cacheSettings = settings;
         cacheLevel = mc.level;
         long now = System.nanoTime();
-        if (!PipPerformanceRules.due(cached, now, lastWorldTime, PrototypeConfig.PIP_MAX_FPS.get())) {
+        if (!UPDATE_CLOCK.poll(cached, now, PrototypeConfig.PIP_MAX_FPS.get())) {
             ready = true; // Only reuse the world image, never the current-frame lens mask/foreground.
             return;
         }
@@ -242,8 +244,13 @@ public final class ScopeFramebufferPrototype {
         // rejects the gun on PiP-update frames (cached-image frames are unaffected).
         // Capture before TextureTarget allocation/resize, which can also change it.
         double depthClearValue = org.lwjgl.opengl.GL11.glGetDouble(org.lwjgl.opengl.GL11.GL_DEPTH_CLEAR_VALUE);
-        // Preserve the main view's wider frustum/chunk visibility list: only the
-        // projection narrows. Extra culling work is preferable to missing chunks.
+        var mainFrustum = mc.levelRenderer.cullingFrustum;
+        // Only the early shader pass can rebuild visibility before the main view.
+        // Late vanilla passes must retain the main chunk list.
+        float cullX = PipPerformanceRules.cullScale(magnification, region.scaleX());
+        float cullY = PipPerformanceRules.cullScale(magnification, region.scaleY());
+        boolean narrow = shaderPass && crop && mainFrustum != null && !EmbeddiumCompat.acediumActive()
+                && (cullX > 1 || cullY > 1);
         Matrix4f scopeProjection = new Matrix4f().scaling(magnification * region.scaleX(), magnification * region.scaleY(), 1)
                 .mul(worldProjection);
         if (distanceLimit > 0) {
@@ -259,7 +266,6 @@ public final class ScopeFramebufferPrototype {
                 context + ":" + settings + ":" + scopeProjection.m00() + ":" + scopeProjection.m11(), now);
         rendering = true;
         RenderSystem.getModelViewStack().pushPose();
-        mc.getProfiler().push("tacz_pip_world");
         try {
             // Oculus uses the swapped main target for its own color/depth sizes.
             // Fabulous auxiliary targets remain unsupported (see compatibleRenderer).
@@ -285,16 +291,22 @@ public final class ScopeFramebufferPrototype {
                  var shaderContext = shaderPass ? ShaderScopeContext.enter() : null) {
                 // Oculus derives frameTimeCounter from this timestamp. Reuse the main
                 // frame's GLFW-based clock; System.nanoTime() has a different origin.
+                if (narrow) {
+                    // Keep the original near/far planes, including DH's join distance.
+                    Matrix4f culling = new Matrix4f().scaling(cullX, cullY, 1f).mul(worldProjection);
+                    mc.levelRenderer.prepareCullFrustum(view, camera.getPosition(), culling);
+                    ShaderScopeContext.refreshTerrain();
+                }
                 mc.levelRenderer.renderLevel(view, partialTick, frameStartTime, false,
                         camera, mc.gameRenderer, mc.gameRenderer.lightTexture(), scopeProjection);
             }
             ready = true;
             cached = true;
-            lastWorldTime = now;
         } catch (RuntimeException exception) {
             failed = true;
             LogUtils.getLogger().error("[TaCZ Enhanced PiP Scopes] PiP disabled until reconnect after render failure", exception);
         } finally {
+            if (narrow) mc.levelRenderer.cullingFrustum = mainFrustum;
             RenderSystem.clearDepth(depthClearValue);
             mc.mainRenderTarget = main;
             mc.levelRenderer.entityEffect = outlines;
@@ -306,7 +318,6 @@ public final class ScopeFramebufferPrototype {
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
             RenderSystem.disableBlend();
-            mc.getProfiler().pop();
             rendering = false;
         }
     }

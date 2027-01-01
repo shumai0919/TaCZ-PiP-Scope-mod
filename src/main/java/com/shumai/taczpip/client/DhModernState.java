@@ -2,6 +2,7 @@ package com.shumai.taczpip.client;
 
 import com.shumai.taczpip.compat.DhAbi;
 import java.lang.reflect.*;
+import static com.shumai.taczpip.client.DhFieldCache.field;
 import java.util.*;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -45,14 +46,11 @@ public final class DhModernState {
         }
     }
 
-    private static Field field(Class<?> type, String name) throws NoSuchFieldException {
-        Field f = type.getDeclaredField(name);
-        f.setAccessible(true);
-        return f;
+    private static void save(Field field, Object owner, List<Runnable> restore) throws IllegalAccessException {
+        saveValue(field, owner, field.get(owner), restore);
     }
 
-    private static void save(Field field, Object owner, List<Runnable> restore) throws IllegalAccessException {
-        Object value = field.get(owner);
+    private static void saveValue(Field field, Object owner, Object value, List<Runnable> restore) {
         restore.add(() -> {
             try { field.set(owner, value); }
             catch (IllegalAccessException e) { throw new IllegalStateException(e); }
@@ -65,11 +63,9 @@ public final class DhModernState {
             throws IllegalAccessException {
         if (owner == null || seen.put(owner, true) != null) return;
         for (Class<?> type = owner.getClass(); type != Object.class; type = type.getSuperclass()) {
-            for (Field f : type.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
+            for (Field f : DhFieldCache.instanceFields(type)) {
                 Object value = f.get(owner);
-                if (!Modifier.isFinal(f.getModifiers())) save(f, owner, restore);
+                if (!Modifier.isFinal(f.getModifiers())) saveValue(f, owner, value, restore);
                 if (value != null && (value.getClass().getName().startsWith(DhAbi.ROOT + "api.objects.math.")
                         || value.getClass().getName().startsWith(DhAbi.ROOT + "core.util.math.")
                         || f.getName().equals("apiCopy"))) snapshot(value, restore, seen);

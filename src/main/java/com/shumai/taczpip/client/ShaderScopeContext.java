@@ -6,6 +6,9 @@ import java.util.*;
 /** Optional Oculus bridge. No Oculus types occur in linked signatures. */
 public final class ShaderScopeContext implements AutoCloseable {
     private static Field managerField;
+    private static Field[] pipelineFields;
+    private static Method rendererInstance, scheduleUpdate;
+    private static final Map<Class<?>, Method> overrideMethods = new HashMap<>();
     private static Object owner, scopeManager;
     private static boolean active, routing, releasing;
     private static final Map<Object, Object> programs = new IdentityHashMap<>();
@@ -30,12 +33,12 @@ public final class ShaderScopeContext implements AutoCloseable {
             Object levelRenderer = net.minecraft.client.Minecraft.getInstance().levelRenderer;
             // Oculus stores the active pipeline on LevelRenderer as well as on
             // the manager. Its nested RETURN hook clears that field.
-            for (Field f : levelRenderer.getClass().getDeclaredFields()) {
-                if (f.getType().getName().equals("net.irisshaders.iris.pipeline.WorldRenderingPipeline")) {
-                    f.setAccessible(true);
-                    context.levelPipelineFields.put(f, f.get(levelRenderer));
-                }
+            if (pipelineFields == null) {
+                pipelineFields = Arrays.stream(levelRenderer.getClass().getDeclaredFields())
+                        .filter(f -> f.getType().getName().equals("net.irisshaders.iris.pipeline.WorldRenderingPipeline"))
+                        .peek(f -> f.setAccessible(true)).toArray(Field[]::new);
             }
+            for (Field f : pipelineFields) context.levelPipelineFields.put(f, f.get(levelRenderer));
             context.capture("net.irisshaders.iris.uniforms.CapturedRenderingState", "INSTANCE");
             context.capture("net.irisshaders.iris.uniforms.SystemTimeUniforms", "COUNTER");
             context.capture("net.irisshaders.iris.uniforms.SystemTimeUniforms", "TIMER");
@@ -66,12 +69,24 @@ public final class ShaderScopeContext implements AutoCloseable {
                 entry.getKey().set(net.minecraft.client.Minecraft.getInstance().levelRenderer, entry.getValue());
             // The scope's shadow/terrain setup may have changed visibility. The
             // following main pass must rebuild it for the original wide view.
-            Class<?> renderer = Class.forName("me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer");
-            Object instance = renderer.getMethod("instanceNullable").invoke(null);
-            if (instance != null) renderer.getMethod("scheduleTerrainUpdate").invoke(instance);
+            refreshTerrain();
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Cannot restore Oculus main context", error);
         } finally { active = false; }
+    }
+
+    static void refreshTerrain() {
+        try {
+            if (scheduleUpdate == null) {
+                Class<?> renderer = Class.forName("me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer");
+                rendererInstance = renderer.getMethod("instanceNullable");
+                scheduleUpdate = renderer.getMethod("scheduleTerrainUpdate");
+            }
+            Object instance = rendererInstance.invoke(null);
+            if (instance != null) scheduleUpdate.invoke(instance);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot refresh Embeddium visibility", e);
+        }
     }
 
     public static Object program(Object original, Object pass, Object vertex) {
@@ -82,10 +97,18 @@ public final class ShaderScopeContext implements AutoCloseable {
                 programs.put(original, separate);
             }
             routing = true;
-            for (Method method : original.getClass().getMethods()) {
-                if (method.getName().equals("getProgramOverride")) return method.invoke(separate, pass, vertex);
+            Method method = overrideMethods.get(original.getClass());
+            if (method == null) {
+                for (Method candidate : original.getClass().getMethods()) {
+                    if (candidate.getName().equals("getProgramOverride") && candidate.getParameterCount() == 2) {
+                        method = candidate;
+                        overrideMethods.put(original.getClass(), method);
+                        break;
+                    }
+                }
+                if (method == null) throw new NoSuchMethodException("getProgramOverride");
             }
-            throw new NoSuchMethodException("getProgramOverride");
+            return method.invoke(separate, pass, vertex);
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Oculus scope terrain program failure", error);
         } finally { routing = false; }

@@ -24,6 +24,7 @@ $java = Join-Path $JavaHome 'bin/java.exe'
 $sources = @(
     'src/main/java/com/shumai/taczpip/compat/DhAbi.java',
     'src/main/java/com/shumai/taczpip/compat/DhVersionRules.java',
+    'src/main/java/com/shumai/taczpip/client/DhFieldCache.java',
     'src/main/java/com/shumai/taczpip/client/DhModernState.java',
     'src/main/java/com/shumai/taczpip/client/DhTemporalState.java',
     'tools/DhAbiTest.java', 'tools/DhModernStateTest.java'

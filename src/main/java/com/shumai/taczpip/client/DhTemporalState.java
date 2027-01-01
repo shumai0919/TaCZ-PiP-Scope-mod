@@ -1,6 +1,7 @@
 package com.shumai.taczpip.client;
 
 import java.lang.reflect.*;
+import static com.shumai.taczpip.client.DhFieldCache.field;
 import java.util.*;
 
 /** Render-thread-only temporal state. No DH classes are linked when DH is absent. */
@@ -94,10 +95,9 @@ public final class DhTemporalState {
             for (String name : new String[]{"previousDhProjMvmMatrix", "previousCameraPos"}) {
                 Object value = field(shader.getClass(), name).get(shader);
                 for (Class<?> c = value.getClass(); c != Object.class; c = c.getSuperclass())
-                    for (Field f : c.getDeclaredFields())
-                        if (!Modifier.isStatic(f.getModifiers()) && !Modifier.isFinal(f.getModifiers())) {
+                    for (Field f : DhFieldCache.instanceFields(c))
+                        if (!Modifier.isFinal(f.getModifiers())) {
                             if (!f.getType().isPrimitive()) throw new IllegalStateException("Unknown DH temporal math field");
-                            f.setAccessible(true);
                             save(f, value, result);
                         }
             }
@@ -105,11 +105,6 @@ public final class DhTemporalState {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static Field field(Class<?> c, String name) throws NoSuchFieldException {
-        Field f = c.getDeclaredField(name);
-        f.setAccessible(true);
-        return f;
-    }
     private static void save(Field f, Object owner, List<Runnable> result) throws IllegalAccessException {
         Object value = f.get(owner);
         result.add(() -> {

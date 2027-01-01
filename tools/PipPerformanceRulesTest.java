@@ -7,6 +7,13 @@ public class PipPerformanceRulesTest {
         check(PipPerformanceRules.distanceLimit(4, 20, true) == 0);
         check(PipPerformanceRules.distanceLimit(20, 20, false) == 0);
         check(PipPerformanceRules.distanceLimit(32, 20, false) == 0);
+        check(PipPerformanceRules.cullScale(1, 1) == 1);
+        check(PipPerformanceRules.cullScale(Float.NaN, 1) == 1);
+        check(PipPerformanceRules.cullScale(100, 2) == 8);
+        for (float factor : new float[]{1.25f, 2, 3.25f, 6, 12}) {
+            float scale = PipPerformanceRules.cullScale(factor, 1);
+            check(scale > 1 && scale * 1.199f < factor);
+        }
         var full = PipPerformanceRules.region(1440, 810, false);
         check(full.width()==1440 && full.height()==810 && full.scaleX()==1 && full.scaleY()==1);
         var crop = PipPerformanceRules.region(1440, 810, true);
@@ -41,13 +48,36 @@ public class PipPerformanceRulesTest {
         check(PipPerformanceRules.dimension(1, 25) == 1);
         check(PipPerformanceRules.dimension(1920, -1) == 480);
         check(PipPerformanceRules.dimension(1920, 150) == 1920);
-        check(PipPerformanceRules.due(false, 1, 1, 1)); // Invalidated/first frame.
-        check(PipPerformanceRules.due(true, 1, 1, 0)); // Unlimited.
-        check(!PipPerformanceRules.due(true, 33_333_332, 0, 30));
-        check(PipPerformanceRules.due(true, 33_333_333, 0, 30));
-        check(PipPerformanceRules.due(true, 0, 1, 30)); // Clock rollback.
-        check(!PipPerformanceRules.due(true, 999_999_999, 0, 1));
-        check(PipPerformanceRules.due(true, 1_000_000_000, 0, 1));
+        var clock = new PipPerformanceRules.UpdateClock();
+        check(clock.poll(false, 0, 30));
+        check(!clock.poll(true, 14_000_000, 30));
+        check(clock.poll(true, 40_000_000, 30));
+        check(clock.poll(true, 67_000_000, 30)); // No drift after a late update.
+        check(!clock.poll(true, 69_000_000, 30));
+        check(clock.poll(true, 900_000_000, 30));
+        check(!clock.poll(true, 910_000_000, 30)); // No catch-up burst.
+        check(clock.poll(false, 911_000_000, 30));
+        check(clock.poll(true, 912_000_000, 60));
+        check(clock.poll(true, 0, 60)); // Clock rollback.
+        check(clock.poll(true, 0, 0) && clock.poll(true, 1, 0));
+        for (int game : new int[]{20, 30, 50, 53, 60, 75, 120, 144, 240}) {
+            for (int cap : new int[]{1, 15, 30, 60, 120, 240}) {
+                var run = new PipPerformanceRules.UpdateClock();
+                int updates = 0;
+                long previous = -1;
+                for (int i = 0; i < game * 20; i++) {
+                    long now = i * 1_000_000_000L / game;
+                    if (run.poll(i != 0, now, cap)) {
+                        check(previous < 0 || now - previous >= 500_000_000L / cap);
+                        previous = now;
+                        updates++;
+                    }
+                }
+                int expected = 20 * Math.min(game, cap);
+                if (Math.abs(updates - expected) > 1)
+                    throw new AssertionError(game + " fps, cap " + cap + ", got " + updates);
+            }
+        }
         System.out.println("PASS: PiP dimensions, bounds, unlimited/capped updates, invalidation, clock rollback");
     }
     private static void check(boolean valid) { if (!valid) throw new AssertionError(); }

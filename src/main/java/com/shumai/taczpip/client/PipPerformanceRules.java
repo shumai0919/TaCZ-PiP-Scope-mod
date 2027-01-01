@@ -46,10 +46,47 @@ public final class PipPerformanceRules {
         return new Region(w, h, (float)width / w, (float)height / h);
     }
 
+    // Keep 20% extra field on each axis for jitter and moving geometry.
+    // Cap culling at 8x even for extreme zooms, without limiting optical zoom.
+    public static float cullScale(float zoom, float cropScale) {
+        float factor = zoom * cropScale;
+        return Float.isFinite(factor) ? Math.max(1f, Math.min(8f, factor / 1.2f)) : 1f;
+    }
+
     public static int dimension(int full, int percent) {
         return Math.max(1, (int)Math.round(full * Math.max(25, Math.min(100, percent)) / 100.0));
     }
-    public static boolean due(boolean cached, long now, long previous, int fps) {
-        return !cached || fps <= 0 || now < previous || now - previous >= 1_000_000_000L / fps;
+
+    /** Select a presentation frame near each deadline without sleeping or queuing work. */
+    public static final class UpdateClock {
+        private long lastFrame, lastUpdate, deadline, frameEstimate;
+        private int rate = -1;
+
+        public boolean poll(boolean cached, long now, int fps) {
+            long dt = now - lastFrame;
+            lastFrame = now;
+            if (fps <= 0) {
+                rate = 0;
+                return true;
+            }
+            long period = 1_000_000_000L / fps;
+            long late = now - deadline;
+            if (!cached || fps != rate || dt < 0 || late >= period) {
+                // Start a new timeline after a cache miss, rate change or missed period.
+                rate = fps;
+                lastUpdate = now;
+                deadline = now + period;
+                frameEstimate = 0;
+                return true;
+            }
+            // Estimate the nearest game frame, limiting early presentation to a quarter period.
+            frameEstimate += (Math.min(dt, period) - frameEstimate) / 8;
+            long lead = Math.min(frameEstimate / 2, period / 4);
+            if (late < -lead || now - lastUpdate < period / 2) return false;
+            lastUpdate = now;
+            // Carry small timing errors, but never schedule a burst after a slow frame.
+            deadline = now + period - Math.min(late, period / 2);
+            return true;
+        }
     }
 }

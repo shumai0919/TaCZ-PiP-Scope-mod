@@ -60,7 +60,7 @@ public class TaczCompatibilityTest {
                 }
             }
         }
-        if (checked != (mixin.equals("BedrockGunModelMixin") ? 2 : 1))
+        if (checked != (mixin.equals("BedrockGunModelMixin") || mixin.endsWith("ModelVertexReuseMixin") ? 2 : 1))
             errors.add("Unexpected number of hooks in "+mixin+": "+checked);
     }
     public static void main(String[] args) throws Exception {
@@ -118,6 +118,7 @@ public class TaczCompatibilityTest {
                 hooks(pip,"BedrockGunModelMixin","BedrockGunModel",buffered);
                 hooks(pip,"BedrockAttachmentModelMixin","BedrockAttachmentModel",buffered);
                 hooks(pip,buffered?"BufferedPartInvoker":"LegacyPartInvoker","BedrockAttachmentModel",buffered);
+                hooks(pip,buffered?"BufferedModelVertexReuseMixin":"BedrockModelVertexReuseMixin","bedrock/BedrockModel",buffered);
                 if(buffered) hooks(pip,"BufferedModelInvoker","bedrock/BedrockModel",true);
                 if(!errors.isEmpty()) throw new AssertionError(args[k]+": "+errors);
                 System.out.println("PASS "+args[k]+" buffered="+buffered);

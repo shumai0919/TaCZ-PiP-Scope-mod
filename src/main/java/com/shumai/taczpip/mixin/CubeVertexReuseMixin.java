@@ -19,7 +19,6 @@ public abstract class CubeVertexReuseMixin {
     @Inject(method = "compile", at = @At("HEAD"), cancellable = true)
     private void taczpip$reuse(PoseStack.Pose pose, VertexConsumer consumer, int light, int overlay,
                               float r, float g, float b, float a, CallbackInfo ci) {
-        if (!VertexReuseContext.ENABLED) return;
         if (!VertexReuseContext.eligible()) {
             return;
         }

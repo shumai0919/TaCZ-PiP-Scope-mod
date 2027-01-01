@@ -23,18 +23,18 @@ public final class ScopeGunResolution {
         var main = mc.getMainRenderTarget();
         var shader = ScopeImageShader.gunComposite();
         if (lens == null) return;
-        int width = PipPerformanceRules.dimension(main.width, PrototypeConfig.PIP_RESOLUTION.get());
-        int height = PipPerformanceRules.dimension(main.height, PrototypeConfig.PIP_RESOLUTION.get());
+        int percent = PrototypeConfig.PIP_RESOLUTION.get();
+        int width = PipPerformanceRules.dimension(main.width, percent);
+        int height = PipPerformanceRules.dimension(main.height, percent);
         if (focus.radius1080() == 0 && focus.opacity() == 1 && width == main.width && height == main.height) {
             LensDepthReset.clear();
-            gun.run();
+            drawModel(gun, focus.radius1080(), width, height);
             return;
         }
         if (shader == null) return;
         int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4]; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE), write = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         int sr = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dr = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
@@ -51,25 +51,28 @@ public final class ScopeGunResolution {
         var modelView = RenderSystem.getModelViewStack();
         modelView.pushPose();
         try {
-            if (gunTarget == null) gunTarget = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-            else if (gunTarget.width != width || gunTarget.height != height)
-                gunTarget.resize(width, height, Minecraft.ON_OSX);
-            gunTarget.setFilterMode(GL11.GL_LINEAR);
+            if (gunTarget == null || gunTarget.width != width || gunTarget.height != height) {
+                if (gunTarget == null) gunTarget = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+                else gunTarget.resize(width, height, Minecraft.ON_OSX);
+                gunTarget.setFilterMode(GL11.GL_LINEAR);
+            }
             mc.mainRenderTarget = gunTarget;
-            gunTarget.setClearColor(0, 0, 0, 0);
-            RenderSystem.depthMask(true);
-            gunTarget.clear(Minecraft.ON_OSX);
+            // Clear in place. RenderTarget.clear would unbind the target before the draw.
             gunTarget.bindWrite(true);
+            RenderSystem.depthMask(true);
+            RenderSystem.clearColor(0, 0, 0, 0);
+            RenderSystem.clearDepth(1.0);
+            RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             GL11.glDisable(GL11.GL_STENCIL_TEST);
             RenderSystem.enableDepthTest();
-            gun.run();
+            drawModel(gun, focus.radius1080(), width, height);
 
             mc.mainRenderTarget = main;
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
             RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
             // Use the ORIGINAL full-resolution ocular stencil. No scaled stencil/depth copy.
-            if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST);
+            GL11.glEnable(GL11.GL_STENCIL_TEST);
             RenderSystem.stencilFunc(stencilFunc, stencilRef, stencilValueMask);
             RenderSystem.stencilMask(0);
             RenderSystem.disableDepthTest(); RenderSystem.depthMask(false); RenderSystem.disableCull();
@@ -97,7 +100,7 @@ public final class ScopeGunResolution {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
             RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST); else GL11.glDisable(GL11.GL_STENCIL_TEST);
+            GL11.glEnable(GL11.GL_STENCIL_TEST);
             RenderSystem.stencilMask(stencilMask);
             RenderSystem.stencilFunc(stencilFunc, stencilRef, stencilValueMask);
             RenderSystem.blendFuncSeparate(sr,dr,sa,da); GL20.glBlendEquationSeparate(er,ea);
@@ -110,6 +113,18 @@ public final class ScopeGunResolution {
             modelView.popPose(); RenderSystem.applyModelViewMatrix();
         }
     }
+    private static void drawModel(Runnable gun, float radius1080, int width, int height) {
+        // Both the immediate vanilla pass and the late shader pass now use the
+        // current gun projection. Never clip the normal first-person draw.
+        GunClip previous = VertexReuseContext.clip;
+        try {
+            VertexReuseContext.clip = ScopeLensComposite.gunClip(radius1080, width, height);
+            gun.run();
+        } finally {
+            VertexReuseContext.clip = previous;
+        }
+    }
+
     // Average the transparent gun layer before sampling widely spaced taps.
     // Only build levels actually needed for this zoom and PiP resolution.
     private static void prepareBlurLevels(int levels) {

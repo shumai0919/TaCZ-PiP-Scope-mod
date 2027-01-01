@@ -49,6 +49,12 @@ public final class ScopeLensComposite {
         }
     }
 
+    static GunClip gunClip(float radius1080, int width, int height) {
+        var clip = new Matrix4f(RenderSystem.getProjectionMatrix())
+                .mul(RenderSystem.getModelViewStack().last().pose());
+        return GunClip.create(clip, lensBounds, lastOpticalIndices.length, radius1080, width, height);
+    }
+
     public static Matrix4f gunProjection(Matrix4f hand, float zoom) {
         var result = new Matrix4f().scaling(zoom, zoom, 1).mul(hand);
         if (muzzleAim != null && handAim != null) {

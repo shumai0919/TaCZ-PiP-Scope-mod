@@ -27,6 +27,10 @@ public final class PipMixinPlugin implements IMixinConfigPlugin {
         oculus = embeddium && RendererAbi.oculus(classes);
     }
     @Override public boolean shouldApplyMixin(String target, String mixin) {
+        // The short overload delegates to the buffered method in TaCZ 1.2.
+        // Intercept only the implementation to avoid nested capture scopes.
+        if (mixin.endsWith(".BedrockModelVertexReuseMixin")) return !buffered;
+        if (mixin.endsWith(".BufferedModelVertexReuseMixin")) return buffered;
         if (mixin.endsWith(".LegacyPartInvoker")) return !buffered;
         if (mixin.endsWith(".BufferedPartInvoker") || mixin.endsWith(".BufferedModelInvoker")) return buffered;
         if (mixin.endsWith(".EmbeddiumWorldRendererMixin")) return embeddium;
